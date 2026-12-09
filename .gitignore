@@ -71,3 +71,6 @@ gradle-app.setting
 /android/engine/build/
 /out/
 /android/engine/libs/*.jar
+/android/buildSrc/build/
+/android/buildSrc/.gradle/
+/android/shadertool/build/
