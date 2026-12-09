@@ -10,6 +10,9 @@ import android.view.View;
 /** Draws the latest {@link MapSnapshot} on the second screen. UI thread only. */
 final class MapView extends View {
     private static final int BACKGROUND = Color.rgb(12, 14, 20);
+    private static final int MAX_LEGEND_LINES = 8;
+    private static final float LEGEND_TOP = 48.0f;
+    private static final float LEGEND_LINE = 42.0f;
 
     private final Paint floor = fill(Color.rgb(58, 74, 92));
     private final Paint blocked = fill(Color.rgb(34, 38, 48));
@@ -26,7 +29,11 @@ final class MapView extends View {
     private final Paint starEdge = stroke(Color.rgb(20, 60, 90), 2.5f);
     private final Paint player = fill(Color.rgb(235, 64, 52));
     private final Paint playerEdge = stroke(Color.WHITE, 4.0f);
-    private final Paint legend = text(Color.rgb(150, 160, 175), 28.0f);
+    private final Paint legend = text(Color.rgb(225, 228, 235), 30.0f);
+    private final Paint legendTitle = text(Color.rgb(150, 160, 175), 26.0f);
+    private final Paint legendPanel = fill(Color.argb(235, 22, 26, 36));
+    private final Paint badge = fill(Color.rgb(20, 22, 30));
+    private final Paint badgeText = text(Color.WHITE, 22.0f);
     private final Path scratch = new Path();
 
     private MapSnapshot snapshot = MapSnapshot.EMPTY;
@@ -73,7 +80,9 @@ final class MapView extends View {
             return;
         }
 
-        final float legendSpace = s.kind == MapSnapshot.Kind.FIELD && s.markers.length > 0 ? 60.0f : 0.0f;
+        final int legendLines = s.kind == MapSnapshot.Kind.FIELD ? Math.min(s.markerTypes.length, MAX_LEGEND_LINES) : 0;
+        final boolean legendMore = s.kind == MapSnapshot.Kind.FIELD && s.markerTypes.length > MAX_LEGEND_LINES;
+        final float legendSpace = legendLines > 0 ? LEGEND_TOP + (legendLines + (legendMore ? 1 : 0)) * LEGEND_LINE + 24.0f : 0.0f;
         final float pad = 48.0f;
         final float w = this.getWidth() - pad * 2;
         final float h = this.getHeight() - pad * 2 - legendSpace;
@@ -141,6 +150,9 @@ final class MapView extends View {
             } else {
                 this.drawStar(canvas, x, y, 18.0f);
             }
+            if(legendLines > 0) {
+                this.drawBadge(canvas, x + 18.0f, y - 18.0f, i + 1);
+            }
         }
 
         if(s.playerVisible) {
@@ -148,12 +160,34 @@ final class MapView extends View {
         }
 
         if(legendSpace > 0.0f) {
-            final float y = this.getHeight() - pad;
-            this.drawChest(canvas, pad + 16.0f, y - 10.0f);
-            canvas.drawText("Chest", pad + 44.0f, y, this.legend);
-            this.drawStar(canvas, pad + 220.0f, y - 10.0f, 16.0f);
-            canvas.drawText("Stardust", pad + 246.0f, y, this.legend);
+            // Still to collect on this map; collected ones drop out of the list
+            final float top = this.getHeight() - legendSpace;
+            canvas.drawRect(0.0f, top, this.getWidth(), this.getHeight(), this.legendPanel);
+            canvas.drawText("Still to collect here", pad, top + 36.0f, this.legendTitle);
+            for(int i = 0; i < legendLines; i++) {
+                final float y = top + LEGEND_TOP + i * LEGEND_LINE + 21.0f;
+                this.drawBadge(canvas, pad + 14.0f, y, i + 1);
+                if(s.markerTypes[i] == MapSnapshot.MARKER_CHEST) {
+                    this.drawChest(canvas, pad + 62.0f, y);
+                } else {
+                    this.drawStar(canvas, pad + 62.0f, y, 16.0f);
+                }
+                final String label = s.markerLabels[i] != null ? s.markerLabels[i] : "";
+                final String kind = s.markerTypes[i] == MapSnapshot.MARKER_CHEST ? "Chest: " : "";
+                canvas.drawText(kind + label, pad + 96.0f, y + 11.0f, this.legend);
+            }
+            if(legendMore) {
+                canvas.drawText("+ " + (s.markerTypes.length - MAX_LEGEND_LINES) + " more", pad + 96.0f,
+                    top + LEGEND_TOP + legendLines * LEGEND_LINE + 32.0f, this.legendTitle);
+            }
         }
+    }
+
+    private void drawBadge(final Canvas canvas, final float x, final float y, final int number) {
+        canvas.drawCircle(x, y, 15.0f, this.badge);
+        canvas.drawCircle(x, y, 15.0f, this.edge);
+        final String text = Integer.toString(number);
+        canvas.drawText(text, x - this.badgeText.measureText(text) / 2.0f, y + 8.0f, this.badgeText);
     }
 
     private void drawChest(final Canvas canvas, final float x, final float y) {

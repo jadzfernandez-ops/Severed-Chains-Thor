@@ -16,7 +16,7 @@ public final class MapSnapshot {
     public static final byte MARKER_STARDUST = 1;
 
     public static final MapSnapshot EMPTY = new MapSnapshot(Kind.NONE, new float[0][], new byte[0], new float[0][], new float[0], new String[0],
-        0, 0, 0, false, new float[0], new byte[0], 0, 0, 1, 1);
+        0, 0, 0, false, new float[0], new byte[0], new String[0], 0, 0, 1, 1);
 
     public final Kind kind;
     /** Field: walk-mesh polygons as x0, y0, x1, y1, ... */
@@ -34,6 +34,8 @@ public final class MapSnapshot {
     public final boolean playerVisible;
     public final float[] markers;
     public final byte[] markerTypes;
+    /** What each marker gives (item name, or "Stardust"); the legend lists them with the marker's number */
+    public final String[] markerLabels;
     public final float minX;
     public final float minY;
     public final float maxX;
@@ -41,7 +43,7 @@ public final class MapSnapshot {
 
     public MapSnapshot(final Kind kind, final float[][] polygons, final byte[] polygonTypes, final float[][] lines, final float[] points,
                        final String[] pointNames, final float playerX, final float playerY, final float playerAngle, final boolean playerVisible,
-                       final float[] markers, final byte[] markerTypes, final float minX, final float minY, final float maxX, final float maxY) {
+                       final float[] markers, final byte[] markerTypes, final String[] markerLabels, final float minX, final float minY, final float maxX, final float maxY) {
         this.kind = kind;
         this.polygons = polygons;
         this.polygonTypes = polygonTypes;
@@ -54,6 +56,7 @@ public final class MapSnapshot {
         this.playerVisible = playerVisible;
         this.markers = markers;
         this.markerTypes = markerTypes;
+        this.markerLabels = markerLabels;
         this.minX = minX;
         this.minY = minY;
         this.maxX = maxX;

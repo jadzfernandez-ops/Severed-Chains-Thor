@@ -175,16 +175,19 @@ public final class AndroidGlesRenderApi implements RenderApi {
      * Draws the host picture on another EGL window surface (second display), cropped to the centre {@code cropAspect}
      * part (the 2D menu area) and fitted with black bars. GL thread; restores the current surfaces afterwards.
      */
-    public void presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect) {
+    public String presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect) {
         if(!this.created || this.hostFbo == 0 || target == null || width <= 0 || height <= 0) {
-            return;
+            return "not ready";
         }
         final android.opengl.EGLDisplay display = EGL14.eglGetCurrentDisplay();
         final android.opengl.EGLContext context = EGL14.eglGetCurrentContext();
         final android.opengl.EGLSurface draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
         final android.opengl.EGLSurface read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
         if(!EGL14.eglMakeCurrent(display, target, target, context)) {
-            return;
+            return "eglMakeCurrent 0x" + Integer.toHexString(EGL14.eglGetError());
+        }
+        while(GLES30.glGetError() != GLES30.GL_NO_ERROR) {
+            // Drop errors from earlier work so the check below is about this copy
         }
 
         int sx0 = 0;
@@ -210,12 +213,16 @@ public final class AndroidGlesRenderApi implements RenderApi {
         GLES30.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
         GLES30.glBlitFramebuffer(sx0, 0, sx0 + sw, this.hostHeight, dx, dy, dx + dw, dy + dh, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_LINEAR);
-        EGL14.eglSwapBuffers(display, target);
+        final int glError = GLES30.glGetError();
+        final boolean swapped = EGL14.eglSwapBuffers(display, target);
+        final String error = glError != GLES30.GL_NO_ERROR ? "blit GL error 0x" + Integer.toHexString(glError) :
+            !swapped ? "eglSwapBuffers 0x" + Integer.toHexString(EGL14.eglGetError()) : null;
 
         EGL14.eglMakeCurrent(display, draw, read, context);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
         GLES30.glClearColor(clear[0], clear[1], clear[2], clear[3]);
         if(scissor) GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+        return error;
     }
 
     /** {@code fromFrozen}: show the kept game picture instead of the current one (menu is on the second screen) */

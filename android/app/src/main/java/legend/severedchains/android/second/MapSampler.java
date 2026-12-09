@@ -1,5 +1,6 @@
 package legend.severedchains.android.second;
 
+import android.util.Log;
 import legend.core.IoHelper;
 import legend.core.gte.MV;
 import legend.core.platform.MapMarkers;
@@ -15,11 +16,14 @@ import legend.game.tmd.TmdObjTable1c;
 import legend.game.wmap.DirectionalPathSegmentData08;
 import legend.game.wmap.Location14;
 import legend.game.wmap.WMap;
+import legend.game.i18n.I18n;
+import legend.lodmod.LodMod;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static legend.core.GameEngine.REGISTRIES;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
 import static legend.game.Graphics.GsGetLws;
 import static legend.game.Graphics.worldToScreenMatrix_800c3548;
@@ -50,11 +54,16 @@ final class MapSampler {
     private static final int STARDUST_FLAG_MIN = 0x1c3;
     private static final int STARDUST_FLAG_MAX = 0x1f4;
 
-    private record Chest(int objectIndex, int flag) { }
+    private static final String TAG = "SecondScreenMap";
+    private static final int OP_GIVE_CHEST_ITEM_INLINE = 0x01000000;
+
+    private record Chest(int objectIndex, int flag, String contents) { }
     private record Stardust(float x, float y, float z, int flag) { }
 
     // Field cache, per loaded submap and camera
     private Submap cachedSubmap;
+    /** Scripts seen at the last scan: the submap object exists before its scripts finish loading in the background */
+    private int cachedScriptCount = -1;
     private CollisionGeometry cachedGeometry;
     private int cachedPrimitiveCount = -1;
     private float cachedRightX = Float.NaN;
@@ -135,10 +144,19 @@ final class MapSampler {
             return MapSnapshot.EMPTY;
         }
 
+        final int scriptCount = scriptCount(submap);
         if(submap != this.cachedSubmap) {
             this.cachedSubmap = submap;
-            this.scanScripts(submap);
+            this.cachedScriptCount = -1;
+            this.chests = List.of();
+            this.stardust = List.of();
             this.cachedGeometry = null;
+        }
+        if(scriptCount != this.cachedScriptCount) {
+            this.cachedScriptCount = scriptCount;
+            if(scriptCount > 0) {
+                this.scanScripts(submap);
+            }
         }
 
         if(geometry != this.cachedGeometry || geometry.primitiveCount_0c != this.cachedPrimitiveCount ||
@@ -185,6 +203,7 @@ final class MapSampler {
 
         final float[] markerXY = new float[(this.chests.size() + this.stardust.size()) * 2];
         final byte[] markerTypes = new byte[this.chests.size() + this.stardust.size()];
+        final String[] markerLabels = new String[markerTypes.length];
         int count = 0;
         if(markerMode != MapMarkers.OFF) {
             for(final Chest chest : this.chests) {
@@ -198,6 +217,7 @@ final class MapSampler {
                 final Vector3f pos = state.innerStruct_00.model_00.coord2_14.coord.transfer;
                 markerXY[count * 2] = this.mapX(pos.x, pos.z);
                 markerXY[count * 2 + 1] = this.mapY(pos.x, pos.z);
+                markerLabels[count] = chest.contents;
                 markerTypes[count++] = MapSnapshot.MARKER_CHEST;
             }
             if(markerMode == MapMarkers.EVERYTHING) {
@@ -207,6 +227,7 @@ final class MapSampler {
                     }
                     markerXY[count * 2] = this.mapX(star.x, star.z);
                     markerXY[count * 2 + 1] = this.mapY(star.x, star.z);
+                    markerLabels[count] = "Stardust";
                     markerTypes[count++] = MapSnapshot.MARKER_STARDUST;
                 }
             }
@@ -214,9 +235,22 @@ final class MapSampler {
 
         final float[] markers = java.util.Arrays.copyOf(markerXY, count * 2);
         final byte[] markerKinds = java.util.Arrays.copyOf(markerTypes, count);
+        final String[] labels = java.util.Arrays.copyOf(markerLabels, count);
+
+        // Chests often stand beside the walkable floor: keep every marker inside the picture
         final float[] b = this.fieldBounds;
+        float minX = b[0];
+        float minY = b[1];
+        float maxX = b[2];
+        float maxY = b[3];
+        for(int i = 0; i < count; i++) {
+            minX = Math.min(minX, markers[i * 2]);
+            maxX = Math.max(maxX, markers[i * 2]);
+            minY = Math.min(minY, markers[i * 2 + 1]);
+            maxY = Math.max(maxY, markers[i * 2 + 1]);
+        }
         return new MapSnapshot(MapSnapshot.Kind.FIELD, this.fieldPolygons, types, new float[0][], new float[0], new String[0],
-            px, py, angle, playerVisible, markers, markerKinds, b[0], b[1], b[2], b[3]);
+            px, py, angle, playerVisible, markers, markerKinds, labels, minX, minY, maxX, maxY);
     }
 
     private static boolean isChestOpened(final int flag) {
@@ -290,7 +324,7 @@ final class MapSampler {
             final int[] words = words(object.script);
             final int flag = chestFlag(words);
             if(flag >= 0) {
-                foundChests.add(new Chest(i, flag));
+                foundChests.add(new Chest(i, flag, contentsName(chestItem(words))));
             }
             readStardustTable(words, foundStardust);
         }
@@ -299,6 +333,69 @@ final class MapSampler {
         }
         this.chests = foundChests;
         this.stardust = foundStardust;
+
+        // One line per map: lets a device log explain a missing marker
+        final StringBuilder log = new StringBuilder("Map markers: ").append(foundChests.size()).append(" chest(s)");
+        for(final Chest chest : foundChests) {
+            log.append(" [object ").append(chest.objectIndex).append(", flag ").append(chest.flag).append(isChestOpened(chest.flag) ? " opened" : " closed")
+                .append(", ").append(chest.contents).append(']');
+        }
+        log.append(", ").append(foundStardust.size()).append(" Stardust");
+        for(final Stardust star : foundStardust) {
+            log.append(" [flag ").append(star.flag).append(gameState_800babc8.scriptFlags2_bc.get(star.flag) ? " found" : " open").append(']');
+        }
+        Log.i(TAG, log.toString());
+    }
+
+    /** The item ID given right after the give-chest call: immediate, or inline in the next word */
+    private static int chestItem(final int[] words) {
+        for(int i = 0; i < words.length - 2; i++) {
+            if(words[i] == OP_GIVE_CHEST) {
+                final int param = words[i + 1];
+                if(param >>> 24 == 0) {
+                    return param & 0xffffff;
+                }
+                if((param & 0xff000000) == OP_GIVE_CHEST_ITEM_INLINE) {
+                    return words[i + 2];
+                }
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /** Name of what scriptGiveChestContents gives for this ID */
+    private static String contentsName(final int id) {
+        try {
+            return switch(id) {
+                case 0xfb -> "20 Gold";
+                case 0xfc -> "50 Gold";
+                case 0xfd -> "100 Gold";
+                case 0xfe -> "200 Gold";
+                default -> {
+                    if(id >= 0 && id < 0xc0 && id < LodMod.EQUIPMENT_IDS.length) {
+                        yield I18n.translate(REGISTRIES.equipment.getEntry(LodMod.id(LodMod.EQUIPMENT_IDS[id])));
+                    }
+                    if(id >= 0xc0 && id - 0xc0 < LodMod.ITEM_IDS.length) {
+                        yield I18n.translate(REGISTRIES.items.getEntry(LodMod.id(LodMod.ITEM_IDS[id - 0xc0])));
+                    }
+                    yield "Treasure";
+                }
+            };
+        } catch(final RuntimeException e) {
+            return "Treasure";
+        }
+    }
+
+    private static int scriptCount(final Submap submap) {
+        int count = submap.script != null ? 1 : 0;
+        final List<SubmapObject> objects = submap.objects;
+        for(int i = 0; i < objects.size(); i++) {
+            if(objects.get(i).script != null) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static int[] words(final ScriptFile script) {
@@ -400,7 +497,7 @@ final class MapSampler {
         final float py = this.mapY(pos.x, pos.z);
         final float[] b = this.worldBounds;
         return new MapSnapshot(MapSnapshot.Kind.WORLD, new float[0][], new byte[0], this.worldLines, this.worldPoints, this.worldNames,
-            px, py, 0.0f, true, new float[0], new byte[0],
+            px, py, 0.0f, true, new float[0], new byte[0], new String[0],
             Math.min(b[0], px), Math.min(b[1], py), Math.max(b[2], px), Math.max(b[3], py));
     }
 

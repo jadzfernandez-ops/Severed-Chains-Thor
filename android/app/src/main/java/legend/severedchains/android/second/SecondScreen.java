@@ -3,7 +3,7 @@ package legend.severedchains.android.second;
 import android.app.Activity;
 import android.app.Presentation;
 import android.content.Context;
-import android.graphics.PixelFormat;
+import android.graphics.SurfaceTexture;
 import android.hardware.display.DisplayManager;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
@@ -14,8 +14,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Display;
 import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
@@ -34,13 +33,14 @@ import legend.severedchains.android.AndroidGlesRenderApi;
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.RENDERER;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
+import static legend.game.FullScreenEffects.fullScreenEffect_800bb140;
 import static legend.game.Menus.whichMenu_800bdc38;
 
 /**
  * Second display (AYN Thor lower screen): a map while exploring, and the field / world map menus ("move" design: while
  * a menu runs, the main screen keeps the last game picture and the menu is drawn on the lower screen).
  *
- * <p>The UI side (Presentation, map view, menu SurfaceView) runs on the main thread; {@link #onGlFrame} runs on the
+ * <p>The UI side (Presentation, map view, menu TextureView) runs on the main thread; {@link #onGlFrame} runs on the
  * GL thread once per surface frame and owns the EGL window surface for the menu.
  */
 public final class SecondScreen {
@@ -57,7 +57,7 @@ public final class SecondScreen {
     private final Consumer<Runnable> glQueue;
     private Presentation presentation;
     private MapView mapView;
-    private SurfaceView menuView;
+    private TextureView menuView;
 
     // UI -> GL
     private volatile Surface menuSurface;
@@ -72,6 +72,8 @@ public final class SecondScreen {
     private boolean menuActive;
     private int frameCounter;
     private boolean lastMenuShownOnUi;
+    private boolean lastMenuOpen;
+    private int menuErrorLogs;
 
     public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
         this.activity = activity;
@@ -105,9 +107,10 @@ public final class SecondScreen {
                 this.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 final FrameLayout root = new FrameLayout(this.getContext());
-                SecondScreen.this.menuView = new SurfaceView(this.getContext());
-                SecondScreen.this.menuView.getHolder().setFormat(PixelFormat.RGBA_8888);
-                SecondScreen.this.menuView.getHolder().addCallback(SecondScreen.this.menuCallback);
+                // A TextureView is drawn like any other view, so the map view on top hides and shows it reliably
+                SecondScreen.this.menuView = new TextureView(this.getContext());
+                SecondScreen.this.menuView.setOpaque(true);
+                SecondScreen.this.menuView.setSurfaceTextureListener(SecondScreen.this.menuListener);
                 SecondScreen.this.mapView = new MapView(this.getContext());
                 root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 root.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -129,27 +132,31 @@ public final class SecondScreen {
             return;
         }
         this.showing = false;
-        this.presentation.dismiss(); // surfaceDestroyed releases the EGL surface on the GL thread first
+        this.presentation.dismiss(); // onSurfaceTextureDestroyed releases the EGL surface on the GL thread first
         this.presentation = null;
         this.mapView = null;
         this.menuView = null;
     }
 
-    private final SurfaceHolder.Callback menuCallback = new SurfaceHolder.Callback() {
+    private final TextureView.SurfaceTextureListener menuListener = new TextureView.SurfaceTextureListener() {
         @Override
-        public void surfaceCreated(final SurfaceHolder holder) { }
-
-        @Override
-        public void surfaceChanged(final SurfaceHolder holder, final int format, final int width, final int height) {
+        public void onSurfaceTextureAvailable(final SurfaceTexture texture, final int width, final int height) {
             SecondScreen.this.menuWidth = width;
             SecondScreen.this.menuHeight = height;
-            SecondScreen.this.menuSurface = holder.getSurface();
+            SecondScreen.this.menuSurface = new Surface(texture);
         }
 
         @Override
-        public void surfaceDestroyed(final SurfaceHolder holder) {
+        public void onSurfaceTextureSizeChanged(final SurfaceTexture texture, final int width, final int height) {
+            SecondScreen.this.menuWidth = width;
+            SecondScreen.this.menuHeight = height;
+        }
+
+        @Override
+        public boolean onSurfaceTextureDestroyed(final SurfaceTexture texture) {
+            final Surface surface = SecondScreen.this.menuSurface;
             SecondScreen.this.menuSurface = null;
-            // The GL thread must stop using the surface before this returns
+            // The GL thread must stop using the surface before the texture goes away
             final CountDownLatch done = new CountDownLatch(1);
             SecondScreen.this.glQueue.accept(() -> {
                 SecondScreen.this.releaseEglSurface();
@@ -162,7 +169,14 @@ public final class SecondScreen {
             } catch(final InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            if(surface != null) {
+                surface.release();
+            }
+            return true;
         }
+
+        @Override
+        public void onSurfaceTextureUpdated(final SurfaceTexture texture) { }
     };
 
     private void postMap(final MapSnapshot snapshot) {
@@ -176,7 +190,7 @@ public final class SecondScreen {
     private void postMenuShown(final boolean shown) {
         this.activity.runOnUiThread(() -> {
             if(this.mapView != null) {
-                // The menu SurfaceView sits behind the map view
+                // The menu TextureView sits behind the map view
                 this.mapView.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
             }
         });
@@ -215,17 +229,33 @@ public final class SecondScreen {
         final SecondScreenMode mode = this.showing ? mode() : SecondScreenMode.OFF;
         this.updateEglSurface();
 
-        final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && fieldMenuOpen() && api.hasFrozenPicture();
+        final boolean menuOpen = fieldMenuOpen();
+        final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && menuOpen && api.hasFrozenPicture();
         if(menu) {
             api.present(stretch, true);
             final float aspect = (float)RENDERER.getNativeWidth() / RENDERER.getNativeHeight();
-            api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect);
+            final String error = api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect);
+            if(error != null && this.menuErrorLogs < 10) {
+                this.menuErrorLogs++;
+                Log.w(TAG, "Menu copy to the lower screen failed: " + error);
+            }
         } else {
             api.present(stretch, false);
-            api.copyHostToFrozen();
+            // The field fades to black before a menu opens: keep the last picture from before the fade
+            if(fullScreenEffect_800bb140._24 != 1) {
+                api.copyHostToFrozen();
+            }
+        }
+
+        if(menuOpen != this.lastMenuOpen) {
+            this.lastMenuOpen = menuOpen;
+            Log.i(TAG, "Field menu " + (menuOpen ? "opened" : "closed") + ": mode " + mode + ", lower surface " + (this.eglSurface != null ? this.menuWidth + "x" + this.menuHeight : "none") +
+                ", kept picture " + api.hasFrozenPicture() + ", native " + RENDERER.getNativeWidth() + "x" + RENDERER.getNativeHeight());
+            this.menuErrorLogs = 0;
         }
 
         if(menu != this.menuActive || menu != this.lastMenuShownOnUi) {
+            Log.i(TAG, "Lower screen shows " + (menu ? "the menu" : "the map"));
             this.menuActive = menu;
             this.lastMenuShownOnUi = menu;
             this.postMenuShown(menu);
