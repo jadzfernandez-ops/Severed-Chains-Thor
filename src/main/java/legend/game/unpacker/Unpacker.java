@@ -3,10 +3,11 @@ package legend.game.unpacker;
 import legend.core.Config;
 import legend.core.DebugHelper;
 import legend.core.IoHelper;
+import legend.core.GamePaths;
+import legend.core.GamePaths;
 import legend.core.MathHelper;
 import legend.core.Tuple;
 import legend.core.audio.xa.XaTranscoder;
-import legend.game.Scus94491BpeSegment;
 import legend.game.i18n.I18n;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -35,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -58,8 +60,8 @@ public final class Unpacker {
   /** Update this any time we make a breaking change */
   private static final int VERSION = 5;
 
-  public static Path ROOT = Path.of(".", "files");
-  public static Path REPLACEMENTS = Path.of(".", "patches", "replacements");
+  public static Path ROOT = GamePaths.files();
+  public static Path REPLACEMENTS = GamePaths.patches().resolve("replacements");
 
   private static final FileData EMPTY_DIRECTORY_SENTINEL = new FileData(new byte[0]);
 
@@ -143,9 +145,14 @@ public final class Unpacker {
   }
 
   public static void unpack() throws UnpackerException {
+    // Android configures GamePaths after application startup. Rebind these
+    // static output paths here so extraction always follows the active root.
+    ROOT = GamePaths.files();
+    REPLACEMENTS = GamePaths.patches().resolve("replacements");
+
     try {
       Files.createDirectories(ROOT);
-      Files.createDirectories(Path.of("./isos"));
+      Files.createDirectories(GamePaths.isos());
 
       if(getUnpackVersion() != VERSION) {
         final long start = System.nanoTime();
@@ -220,7 +227,8 @@ public final class Unpacker {
 
         final AtomicReference<Throwable> transformationThrowable = new AtomicReference<>();
 
-        try(final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        final ExecutorService executor = createUnpackerExecutor();
+        try {
           executor.execute(() -> {
             while(!transformations.isEmpty() && transformationThrowable.get() == null) {
               statusListener.accept(I18n.translate("unpacker.transforming_files", transformations.getRemaining()));
@@ -250,6 +258,8 @@ public final class Unpacker {
           }
 
           LOGGER.info("Transformations finished");
+        } finally {
+          shutdownExecutor(executor);
         }
 
         // Check again after the executor has shut down
@@ -286,10 +296,11 @@ public final class Unpacker {
 
         final long writeTime = System.nanoTime();
 
-        try(final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        final ExecutorService writeExecutor = createUnpackerExecutor();
+        try {
           final AtomicInteger remaining = new AtomicInteger(all.size());
 
-          executor.execute(() -> {
+          writeExecutor.execute(() -> {
             while(remaining.get() > 0) {
               statusListener.accept(I18n.translate("unpacker.writing_files", remaining.get()));
               DebugHelper.sleep(50);
@@ -299,16 +310,18 @@ public final class Unpacker {
           PathNode node;
           while((node = all.poll()) != null) {
             final PathNode finalNode = node;
-            executor.execute(() -> {
+            writeExecutor.execute(() -> {
               writeFile(finalNode);
               remaining.decrementAndGet();
             });
           }
+        } finally {
+          shutdownExecutor(writeExecutor);
         }
 
         LOGGER.info("Files written in %fs", (System.nanoTime() - writeTime) / 1_000_000_000.0f);
 
-        Files.writeString(ROOT.resolve("version"), Integer.toString(VERSION));
+        Files.write(ROOT.resolve("version"), Integer.toString(VERSION).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       }
 
       statusListener.accept("");
@@ -332,6 +345,31 @@ public final class Unpacker {
     }
   }
 
+
+  private static ExecutorService createUnpackerExecutor() {
+    if (Config.lowMemoryUnpacker()) {
+      // Android handhelds have a small heap and a slow shared filesystem. A
+      // cached pool can create thousands of workers while FileBackedFileData
+      // serialises access to each RandomAccessFile. Keep the low-memory path
+      // bounded; desktop behaviour remains unchanged.
+      return Executors.newFixedThreadPool(2);
+    }
+    return Executors.newCachedThreadPool();
+  }
+
+  private static void shutdownExecutor(final ExecutorService executor) {
+    executor.shutdown();
+    try {
+      if(!executor.awaitTermination(7, TimeUnit.DAYS)) {
+        executor.shutdownNow();
+      }
+    } catch(final InterruptedException e) {
+      executor.shutdownNow();
+      Thread.currentThread().interrupt();
+      throw new UnpackerException("Interrupted while waiting for unpacker workers", e);
+    }
+  }
+
   private static int getUnpackVersion() throws IOException {
     final Path versionFile = ROOT.resolve("version");
 
@@ -339,7 +377,7 @@ public final class Unpacker {
       return 0;
     }
 
-    final String versionString = Files.readString(versionFile).strip();
+    final String versionString = new String(Files.readAllBytes(versionFile), java.nio.charset.StandardCharsets.UTF_8).strip();
 
     try {
       return Integer.parseInt(versionString);
@@ -376,7 +414,7 @@ public final class Unpacker {
   private static void getIsoReaders(final IsoReader[] readers, final String[] errors) throws IOException {
     Arrays.fill(errors, I18n.translate("unpacker.disk_not_found"));
 
-    final Path isos = Path.of("isos");
+    final Path isos = GamePaths.isos();
     if(Files.isDirectory(isos)) {
       try(final DirectoryStream<Path> children = Files.newDirectoryStream(isos)) {
         for(final Path child : children) {
@@ -520,20 +558,21 @@ public final class Unpacker {
 
   private static FileData readFile(final String filename, final DirectoryEntry entry) throws IOException {
     synchronized(entry.reader()) {
-      final byte[] fileData = entry.reader().readSectors(entry.sector(), entry.length(), filename.endsWith(".IKI") || filename.endsWith(".XA"));
+      final boolean raw = filename.endsWith(".IKI") || filename.endsWith(".XA");
 
       if(Config.lowMemoryUnpacker()) {
         final Path path = ROOT.resolve("tmp").resolve(filename);
+        Files.createDirectories(path.getParent());
 
         if(!Files.exists(path)) {
-          Files.createDirectories(path.getParent());
-          Files.write(path, fileData);
+          final int size = entry.reader().readSectorsToFile(path, entry.sector(), entry.length(), raw);
+          return new FileBackedFileData(path, 0, size);
         }
 
-        return new FileBackedFileData(path, 0, fileData.length);
+        return new FileBackedFileData(path, 0, (int)Files.size(path));
       }
 
-      return new FileData(fileData);
+      return new FileData(entry.reader().readSectors(entry.sector(), entry.length(), raw));
     }
   }
 
@@ -542,19 +581,37 @@ public final class Unpacker {
       throw new UnpackerStoppedRuntimeException("Unpacking cancelled");
     }
 
+    final long start = System.nanoTime();
+    final boolean androidDiagnostics = Config.lowMemoryUnpacker();
+    if(androidDiagnostics) {
+      LOGGER.info("Android transform start path=%s remaining=%d", node.fullPath, transformations.getRemaining());
+    }
+
     for(final var entry : transformers) {
       final var discriminator = entry.discriminator;
       final var transformer = entry.transformer;
 
       if(discriminator.matches(node, flags)) {
-//        LOGGER.info("Running %s on %s", entry.name, node.fullPath);
+        if(androidDiagnostics) {
+          LOGGER.info("Android transform selected name=%s path=%s", entry.name, node.fullPath);
+        }
         node.parent.children.remove(node.pathSegment);
         transformer.transform(node, transformations, flags);
+        if(androidDiagnostics) {
+          LOGGER.info("Android transform end name=%s path=%s elapsedMs=%d remaining=%d",
+              entry.name, node.fullPath, (System.nanoTime() - start) / 1_000_000L,
+              transformations.getRemaining());
+        }
         break;
       }
     }
 
     transformations.decrementRemaining();
+    if(androidDiagnostics) {
+      LOGGER.info("Android transform complete path=%s elapsedMs=%d remaining=%d",
+          node.fullPath, (System.nanoTime() - start) / 1_000_000L,
+          transformations.getRemaining());
+    }
   }
 
   private static String getCharacterName(final int id) {
@@ -840,15 +897,28 @@ public final class Unpacker {
       final PathNode drgn22 = sect.children.get("DRGN22.BIN");
 
       if(drgn21 != null) {
-        transformations.replaceWithFile(drgn21.children.get("260").children.get("textures").children.get("4"), REPLACEMENTS.resolve("chester.tim"));
+        replaceChesterTextureIfPresent(drgn21, transformations);
       }
 
       if(drgn22 != null) {
-        transformations.replaceWithFile(drgn22.children.get("260").children.get("textures").children.get("4"), REPLACEMENTS.resolve("chester.tim"));
+        replaceChesterTextureIfPresent(drgn22, transformations);
       }
 
 
     }
+  }
+
+  private static void replaceChesterTextureIfPresent(final PathNode archive, final Transformations transformations) {
+    final PathNode chapter = archive.children.get("260");
+    final PathNode textures = chapter == null ? null : chapter.children.get("textures");
+    final PathNode texture = textures == null ? null : textures.children.get("4");
+
+    if(texture == null) {
+      LOGGER.info("Skipping Chester texture replacement; target path is absent below %s", archive.fullPath);
+      return;
+    }
+
+    transformations.replaceWithFile(texture, REPLACEMENTS.resolve("chester.tim"));
   }
 
   /**

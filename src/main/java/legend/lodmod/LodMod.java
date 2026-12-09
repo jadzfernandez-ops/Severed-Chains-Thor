@@ -1,5 +1,7 @@
 package legend.lodmod;
 
+import legend.core.GamePaths;
+
 import legend.core.gpu.Rect4i;
 import legend.core.gpu.VramTextureLoader;
 import legend.core.gpu.VramTextureSingle;
@@ -83,12 +85,12 @@ import legend.game.textures.RegisterAtlasTexturesEvent;
 import legend.game.tim.Tim;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
+import legend.core.DirectBuffers;
 import org.legendofdragoon.modloader.Mod;
 import org.legendofdragoon.modloader.events.EventListener;
 import org.legendofdragoon.modloader.registries.Registrar;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
-import org.lwjgl.system.MemoryStack;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -108,7 +110,6 @@ import static legend.game.SItem.submapNames_8011c108;
 import static legend.game.SItem.worldMapNames_8011c1ec;
 import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
 import static legend.game.Scus94491BpeSegment_800b.encounter;
-import static org.lwjgl.system.MemoryStack.stackPush;
 
 /** Will eventually contain standard LOD content. Will be able to be disabled for total overhaul mods. */
 @Mod(id = LodMod.MOD_ID, version = "^3.0.0")
@@ -158,7 +159,8 @@ public class LodMod {
   public static final RegistryDelegate<InputAction> INPUT_ACTION_BTTL_GUARD = INPUT_ACTION_REGISTRAR.register("bttl_guard", InputAction::editable);
   public static final RegistryDelegate<InputAction> INPUT_ACTION_BTTL_ITEMS = INPUT_ACTION_REGISTRAR.register("bttl_items", InputAction::editable);
   public static final RegistryDelegate<InputAction> INPUT_ACTION_BTTL_SPELLS = INPUT_ACTION_REGISTRAR.register("bttl_spells", InputAction::editable);
-  public static final RegistryDelegate<InputAction> INPUT_ACTION_BTTL_OPTIONS = INPUT_ACTION_REGISTRAR.register("bttl_options", InputAction::editable);
+  /** Retained for config compatibility; battle options are intentionally unavailable. */
+  public static final RegistryDelegate<InputAction> INPUT_ACTION_BTTL_OPTIONS = INPUT_ACTION_REGISTRAR.register("bttl_options", InputAction::hidden);
 
   private static final Registrar<StatType<?>, StatTypeRegistryEvent> STAT_TYPE_REGISTRAR = new Registrar<>(REGISTRIES.statTypes, MOD_ID);
   public static final RegistryDelegate<StatType<VitalsStat>> HP_STAT = STAT_TYPE_REGISTRAR.register("hp", VitalsStatType::new);
@@ -415,8 +417,6 @@ public class LodMod {
       .add(INPUT_ACTION_BTTL_CHARACTERS.get(), new ButtonInputActivation(InputButton.SELECT))
       .add(INPUT_ACTION_BTTL_ADDITIONS.get(), new ScancodeInputActivation(InputKey.E))
       .add(INPUT_ACTION_BTTL_ADDITIONS.get(), new ButtonInputActivation(InputButton.Y))
-      .add(INPUT_ACTION_BTTL_OPTIONS.get(), new ScancodeInputActivation(InputKey.ESCAPE))
-      .add(INPUT_ACTION_BTTL_OPTIONS.get(), new ButtonInputActivation(InputButton.START))
       .add(INPUT_ACTION_BTTL_GUARD.get(), new ScancodeInputActivation(InputKey.G))
     ;
   }
@@ -903,8 +903,8 @@ public class LodMod {
     final VramTextureSingle tex = VramTextureLoader.textureFromTim(tim0);
     final VramTextureSingle[] cluts = VramTextureLoader.palettesFromTim(tim5);
 
-    try(final MemoryStack stack = stackPush()) {
-      final ByteBuffer buffer = stack.malloc(16 * 48 * 4);
+    {
+      final ByteBuffer buffer = DirectBuffers.bytes(16 * 48 * 4);
       buffer.order(ByteOrder.LITTLE_ENDIAN);
       final IntBuffer intBuffer = buffer.asIntBuffer();
 
@@ -931,7 +931,7 @@ public class LodMod {
 
     GoodsIcon.clear();
 
-    try(final Stream<Path> stream = Files.list(Path.of("gfx/goods"))) {
+    try(final Stream<Path> stream = Files.list(GamePaths.resolve(Path.of("gfx/goods")))) {
       stream
         .filter(file -> file.toString().endsWith(".png"))
         .forEach(file -> {
