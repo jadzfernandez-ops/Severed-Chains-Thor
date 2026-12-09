@@ -80,6 +80,7 @@ final class MapSampler {
     private float[][] fieldPolygons;
     private int[] fieldPrimitiveIndices;
     private float[] fieldBounds;
+    private int loggedAreaCut = -1;
 
     // Ground art: the field's background picture laid onto the floor seen from above
     private static final int GROUND_MAX_DEPTH = 3;
@@ -300,10 +301,32 @@ final class MapSampler {
                 snapshot.groundTexs = this.groundTexs;
             }
         }
-        // The area of the loaded cut: submapId_800bd808 only follows when the field loads its music, which cutscenes can skip
-        final int area = smap.submap instanceof final RetailSubmap retailCut ? RetailSubmap.areaOfCut(retailCut.cut) : submapId_800bd808;
-        this.addExits(snapshot, geometry, types, area, minX, minY, maxX, maxY);
+        // Area names only when the game's area table is confirmed by the field's exits (story scenes are often filed elsewhere)
+        int area = -1;
+        RetailSubmap retailCut = null;
+        if(smap.submap instanceof final RetailSubmap r) {
+            retailCut = r;
+            area = RetailSubmap.areaOfCut(r.cut);
+            final int[] liveExits = new int[types.length];
+            int liveCount = 0;
+            for(int i = 0; i < types.length; i++) {
+                if(types[i] == MapSnapshot.POLY_EXIT) {
+                    liveExits[liveCount++] = geometry.getCollisionAndTransitionInfo(this.fieldPrimitiveIndices[i]) >>> 22;
+                }
+            }
+            final boolean confirmed = r.isAreaConfirmed(r.cut, java.util.Arrays.copyOf(liveExits, liveCount));
+            if(r.cut != this.loggedAreaCut) {
+                this.loggedAreaCut = r.cut;
+                Log.i(TAG, "Cut " + r.cut + " area " + area + (area > 0 && area < submapNames_8011c108.length ? " (" + submapNames_8011c108[area] + ")" : "")
+                    + (confirmed ? " confirmed" : " unsure, name hidden") + ", exits to " + java.util.Arrays.toString(r.exitCutsOf(r.cut)));
+            }
+            if(!confirmed) {
+                area = -1;
+            }
+        }
+        this.addExits(snapshot, geometry, types, area, retailCut, minX, minY, maxX, maxY);
         snapshot.title = area > 0 && area < submapNames_8011c108.length && !submapNames_8011c108[area].isEmpty() ? submapNames_8011c108[area] : null;
+        // (area is -1 when unsure, which hides the title)
         return snapshot;
     }
 
@@ -369,7 +392,7 @@ final class MapSampler {
 
     /** One arrow per exit destination, at the middle of its exit floor, pointing away from the map's centre */
     private void addExits(final MapSnapshot snapshot, final CollisionGeometry geometry, final byte[] types, final int currentArea,
-                          final float minX, final float minY, final float maxX, final float maxY) {
+                          final RetailSubmap retail, final float minX, final float minY, final float maxX, final float maxY) {
         final java.util.Map<Integer, float[]> sums = new java.util.LinkedHashMap<>();
         for(int i = 0; i < types.length; i++) {
             if(types[i] != MapSnapshot.POLY_EXIT) {
@@ -412,9 +435,14 @@ final class MapSampler {
             exits[n * 4 + 2] = dx;
             exits[n * 4 + 3] = dy;
 
-            // Bits 22-31 = destination cut; name it only when it leads to another area
-            final int area = RetailSubmap.areaOfCut(entry.getKey() >>> 6);
-            names[n] = area > 0 && area < submapNames_8011c108.length && area != currentArea && !submapNames_8011c108[area].isEmpty()
+            // Bits 22-31 = destination cut; name it only when it leads to another area and that area is certain
+            final int destination = entry.getKey() >>> 6;
+            final int area = RetailSubmap.areaOfCut(destination);
+            if(destination < 2) { // cuts 0 and 1 leave to the world map (SMap.mapTransition)
+                names[n++] = "World map";
+                continue;
+            }
+            names[n] = retail != null && currentArea > 0 && retail.isAreaConfirmed(destination) && area > 0 && area < submapNames_8011c108.length && area != currentArea && !submapNames_8011c108[area].isEmpty()
                 ? submapNames_8011c108[area] : null;
             n++;
         }

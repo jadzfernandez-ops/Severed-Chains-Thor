@@ -1841,6 +1841,50 @@ public class RetailSubmap extends Submap {
     return cut >= 0 && cut < cutToSubmap_800d610c.length ? cutToSubmap_800d610c[cut] : -1;
   }
 
+  /** Cuts that the cut's built-in exits (NEWROOT) lead to, for overlays such as the Android second-screen map */
+  public int[] exitCutsOf(final int cut) {
+    if(cut < 0 || cut >= this.newRoot.submapCutInfo_0000.length) {
+      return new int[0];
+    }
+
+    final SubmapCutInfo entry = this.newRoot.submapCutInfo_0000[cut];
+    if(entry.collisionAndTransitionOffset_04 < 0) {
+      return new int[0];
+    }
+
+    final int[] cuts = new int[entry.collisionAndTransitionCount_06];
+    int count = 0;
+    for(int i = 0; i < entry.collisionAndTransitionCount_06; i++) {
+      final int packed = this.newRoot.collisionAndTransitions_2000[entry.collisionAndTransitionOffset_04 / 4 + i];
+      if((packed & 0x10) != 0) {
+        cuts[count++] = packed >>> 22;
+      }
+    }
+    return java.util.Arrays.copyOf(cuts, count);
+  }
+
+  /**
+   * The area table is what the game uses for music and save names; some story cuts are filed under another area
+   * (Hellena Prison scenes under Seles or Mayfil). @return true when one of the cut's exits leads to a cut of the same area
+   */
+  public boolean isAreaConfirmed(final int cut, final int... extraExitCuts) {
+    final int area = areaOfCut(cut);
+    if(area <= 0) {
+      return false;
+    }
+    for(final int exit : this.exitCutsOf(cut)) {
+      if(exit >= 2 && exit != cut && areaOfCut(exit) == area) { // cuts 0 and 1 = world map (SMap.mapTransition)
+        return true;
+      }
+    }
+    for(final int exit : extraExitCuts) {
+      if(exit >= 2 && exit != cut && areaOfCut(exit) == area) { // cuts 0 and 1 = world map (SMap.mapTransition)
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static int cutCount() {
     return cutToSubmap_800d610c.length;
   }
