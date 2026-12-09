@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
         OpusDecoders.install(AndroidFfmpegOpusDecoder::new);
         OpusEncoders.install(AndroidMediaCodecOpusEncoder::new);
         gameDataStore = new GameDataStore(this);
+        AndroidInputState.detectConnectedPads();
         Log.i(TAG, "Android engine host starting; storage root=" + storage.root()
             + ", shared GamePaths root=" + GamePaths.root()
             + ", isos=" + storage.isos()

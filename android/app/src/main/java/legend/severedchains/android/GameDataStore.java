@@ -181,19 +181,19 @@ public final class GameDataStore {
         }
     }
 
+    /** Every disc-sized file in isos/ counts, so images pushed with adb (no manifest entry) are found as well */
     private List<File> listedFiles() {
         final List<File> files = new ArrayList<>();
-        final File manifest = new File(paths.isos(), IMPORTED_FILES);
-        if (!manifest.isFile()) return files;
-        try (BufferedReader reader = new BufferedReader(new FileReader(manifest))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (!line.isBlank()) {
-                    final File file = new File(paths.isos(), line);
-                    if (file.isFile()) files.add(file);
-                }
+        final File[] children = paths.isos().listFiles();
+        if (children == null) return files;
+        java.util.Arrays.sort(children);
+        for (final File file : children) {
+            final String name = file.getName();
+            if (file.isFile() && !name.equals(IMPORTED_FILES) && !name.endsWith(".part") && !name.endsWith(".tmp")
+                && file.length() > 17L * 2352L) {
+                files.add(file);
             }
-        } catch (IOException ignored) { }
+        }
         return files;
     }
 

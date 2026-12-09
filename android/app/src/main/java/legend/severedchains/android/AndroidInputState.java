@@ -27,7 +27,7 @@ public final class AndroidInputState {
             axes[InputAxis.RIGHT_TRIGGER.ordinal()] = 1.0f;
             return true;
         }
-        final InputButton button = buttonForKey(keyCode);
+        final InputButton button = buttonFor(keyCode, event);
         if (button == null) {
             return false;
         }
@@ -49,7 +49,7 @@ public final class AndroidInputState {
             axes[InputAxis.RIGHT_TRIGGER.ordinal()] = 0.0f;
             return true;
         }
-        final InputButton button = buttonForKey(keyCode);
+        final InputButton button = buttonFor(keyCode, event);
         if (button == null) {
             return false;
         }
@@ -131,6 +131,50 @@ public final class AndroidInputState {
     private static float trigger(final MotionEvent event, final int primary, final int fallback) {
         final float value = axis(event, primary);
         return value != 0.0f ? value : axis(event, fallback);
+    }
+
+    /** Last gamepad seen labels its face buttons Nintendo-style (AYN Thor/Odin): prompts then use PlayStation symbols by place */
+    private static volatile boolean nintendoLabels;
+
+    /** Pick the prompt style before the first button press (built-in pads are always connected) */
+    public static void detectConnectedPads() {
+        for (final int id : InputDevice.getDeviceIds()) {
+            final InputDevice device = InputDevice.getDevice(id);
+            if (device != null && (device.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD && hasNintendoLabels(device)) {
+                nintendoLabels = true;
+                return;
+            }
+        }
+    }
+
+    public static boolean lastPadHasNintendoLabels() {
+        return nintendoLabels;
+    }
+
+    /**
+     * AYN's built-in pad ("Odin Controller", 2020:0111) reports the letter printed on each face button: A right, B bottom,
+     * X top, Y left. Android's convention (and Severed Chains' InputButton) is positional, Xbox-style: A bottom, B right,
+     * X left, Y top. Swap so every button keeps its place.
+     */
+    public static boolean hasNintendoLabels(final InputDevice device) {
+        if (device == null) return false;
+        return device.getVendorId() == 0x2020 && device.getProductId() == 0x0111
+            || device.getName() != null && device.getName().startsWith("Odin Controller");
+    }
+
+    public static InputButton buttonFor(final int keyCode, final KeyEvent event) {
+        final InputButton button = buttonForKey(keyCode);
+        if (button == null || event == null) return button;
+        final boolean nintendo = hasNintendoLabels(event.getDevice());
+        nintendoLabels = nintendo;
+        if (!nintendo) return button;
+        return switch (button) {
+            case A -> InputButton.B; // printed A, right
+            case B -> InputButton.A; // printed B, bottom
+            case X -> InputButton.Y; // printed X, top
+            case Y -> InputButton.X; // printed Y, left
+            default -> button;
+        };
     }
 
     public static InputButton buttonForKey(final int keyCode) {

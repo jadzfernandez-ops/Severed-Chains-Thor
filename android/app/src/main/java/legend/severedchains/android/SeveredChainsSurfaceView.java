@@ -52,7 +52,7 @@ public final class SeveredChainsSurfaceView extends GLSurfaceView {
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent event) {
         if (input.onKeyDown(keyCode, event)) {
-            final InputButton button = AndroidInputState.buttonForKey(keyCode);
+            final InputButton button = AndroidInputState.buttonFor(keyCode, event);
             final AndroidPlatformManager platform = platformManager;
             if (button != null && platform != null) {
                 queueEvent(() -> platform.dispatchButtonPressed(button, event.getRepeatCount() > 0));
@@ -66,7 +66,7 @@ public final class SeveredChainsSurfaceView extends GLSurfaceView {
     @Override
     public boolean onKeyUp(final int keyCode, final KeyEvent event) {
         if (input.onKeyUp(keyCode, event)) {
-            final InputButton button = AndroidInputState.buttonForKey(keyCode);
+            final InputButton button = AndroidInputState.buttonFor(keyCode, event);
             final AndroidPlatformManager platform = platformManager;
             if (button != null && platform != null) {
                 queueEvent(() -> platform.dispatchButtonReleased(button));

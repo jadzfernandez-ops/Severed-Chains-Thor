@@ -116,7 +116,11 @@ public final class AndroidPlatformManager extends PlatformManager {
         return false;
     }
 
-    @Override public InputGamepadType getGamepadType() { return InputGamepadType.STANDARD; }
+    @Override
+    public InputGamepadType getGamepadType() {
+        // Nintendo-labelled pads (AYN Thor): PlayStation symbols by place instead of Xbox letters that contradict the print
+        return legend.severedchains.android.AndroidInputState.lastPadHasNintendoLabels() ? InputGamepadType.PLAYSTATION : InputGamepadType.STANDARD;
+    }
     @Override public int getMouseButton(final int index) { return index; }
     @Override public String[] listDisplays() { return new String[]{"Android display"}; }
 

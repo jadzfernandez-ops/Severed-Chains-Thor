@@ -8,7 +8,10 @@ public final class AndroidStoragePaths {
     private final File root;
 
     public AndroidStoragePaths(final Context context) {
-        root = context.getApplicationContext().getFilesDir();
+        // External app-specific storage (/sdcard/Android/data/<package>/files): no permission needed, and adb can push the
+        // disc images there and back up saves. Falls back to internal storage if no external volume is mounted.
+        final File external = context.getApplicationContext().getExternalFilesDir(null);
+        root = external != null ? external : context.getApplicationContext().getFilesDir();
     }
 
     public File root() {
