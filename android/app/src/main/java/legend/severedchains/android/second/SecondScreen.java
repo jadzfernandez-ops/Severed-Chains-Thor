@@ -28,8 +28,6 @@ import legend.game.combat.Battle;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.submap.SMap;
-import legend.game.types.Textbox4c;
-import legend.game.types.TextboxState;
 import legend.game.wmap.WMap;
 import legend.severedchains.android.AndroidGlesRenderApi;
 
@@ -39,7 +37,6 @@ import static legend.game.EngineStates.currentEngineState_8004dd04;
 import static legend.game.FullScreenEffects.fullScreenEffect_800bb140;
 import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
-import static legend.game.Text.textboxes_800be358;
 
 /**
  * Second display (AYN Thor lower screen): a map while exploring, and the field / world map menus ("move" design: while
@@ -70,7 +67,7 @@ public final class SecondScreen {
     private CollectionView collectionView;
     private static final String PREFS = "second_screen";
     private static final String PREF_TAB = "tab";
-    private static final int SCENE_FRAMES = 120; // about 2 s before Auto switches to the party
+    private static final int SCENE_FRAMES = 120; // about 2 s of a cutscene before Auto switches to the party
 
     // UI -> GL
     private volatile Surface menuSurface;
@@ -297,20 +294,18 @@ public final class SecondScreen {
         });
     }
 
-    /** A cutscene or a conversation in the field: the player has no control */
+    /** A cutscene in the field (the game turns off the menu and the interaction marks); ordinary conversations don't count */
     private static boolean inScene() {
-        if(!(currentEngineState_8004dd04 instanceof SMap) || gameState_800babc8 == null) {
-            return false;
-        }
-        if(gameState_800babc8.indicatorsDisabled_4e3) {
+        return currentEngineState_8004dd04 instanceof SMap && gameState_800babc8 != null && gameState_800babc8.indicatorsDisabled_4e3;
+    }
+
+    private static boolean timelineEnabled() {
+        try {
+            final Boolean on = CONFIG.getConfig(CoreMod.ADDITION_TIMELINE_CONFIG.get());
+            return on == null || on;
+        } catch(final RuntimeException e) {
             return true;
         }
-        for(final Textbox4c textbox : textboxes_800be358) {
-            if(textbox != null && textbox.state_00 != TextboxState.UNINITIALIZED_0) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- GL thread
@@ -396,7 +391,9 @@ public final class SecondScreen {
             // The Addition time line needs every frame while an Addition runs
             BattleSnapshot.AdditionTiming timing = null;
             try {
-                timing = BattleSnapshot.sampleTiming();
+                if(timelineEnabled()) {
+                    timing = BattleSnapshot.sampleTiming();
+                }
             } catch(final RuntimeException e) {
                 Log.w(TAG, "Addition timing unavailable", e);
             }

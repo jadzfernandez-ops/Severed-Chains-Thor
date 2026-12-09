@@ -9,6 +9,8 @@ import legend.game.combat.bent.PlayerBattleEntity;
 import legend.game.combat.types.BattleStateEf4;
 import legend.game.scripting.ScriptState;
 import legend.game.characters.Element;
+import legend.game.combat.DropRate;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.combat.effects.AdditionOverlaysEffect44;
 import legend.game.combat.effects.AdditionOverlaysHit20;
 import legend.game.combat.effects.EffectManagerData6c;
@@ -20,6 +22,7 @@ import org.legendofdragoon.modloader.registries.RegistryId;
 import java.util.ArrayList;
 import java.util.List;
 
+import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.SCRIPTS;
 import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
@@ -124,6 +127,10 @@ public final class BattleSnapshot {
                         }
                     }
                 }
+                DropRate rate = DropRate.ORIGINAL;
+                try {
+                    rate = CONFIG.getConfig(CoreMod.DROP_RATE_CONFIG.get());
+                } catch(final RuntimeException ignored) { }
                 if(m.combatant_144 != null && !m.combatant_144.drops.isEmpty()) {
                     final StringBuilder b = new StringBuilder();
                     for(final CombatantStruct1a8.ItemDrop drop : m.combatant_144.drops) {
@@ -133,7 +140,7 @@ public final class BattleSnapshot {
                         if(b.length() > 0) {
                             b.append(", ");
                         }
-                        b.append(I18n.translate(drop.item().getNameTranslationKey())).append(' ').append(drop.chance()).append('%');
+                        b.append(I18n.translate(drop.item().getNameTranslationKey())).append(' ').append(rate.apply(drop.chance())).append('%');
                     }
                     drops = b.length() > 0 ? b.toString() : null;
                 }

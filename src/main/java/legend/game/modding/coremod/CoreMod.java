@@ -65,6 +65,8 @@ import legend.game.modding.coremod.config.ResolutionConfig;
 import legend.game.modding.coremod.config.ScreenFillConfig;
 import legend.game.modding.coremod.config.SecondScreenConfig;
 import legend.game.modding.coremod.config.MapMarkersConfig;
+import legend.game.modding.coremod.config.AdditionTimelineConfig;
+import legend.game.modding.coremod.config.DropRateConfig;
 import legend.game.modding.coremod.config.RumbleIntensityConfigEntry;
 import legend.game.modding.coremod.config.RunByDefaultConfig;
 import legend.game.modding.coremod.config.SaveAnywhereConfig;
@@ -125,6 +127,7 @@ public class CoreMod {
   public static final RegistryDelegate<ScreenFillConfig> SCREEN_FILL_CONFIG = CONFIG_REGISTRAR.register("screen_fill", ScreenFillConfig::new);
   public static final RegistryDelegate<SecondScreenConfig> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", SecondScreenConfig::new);
   public static final RegistryDelegate<MapMarkersConfig> MAP_MARKERS_CONFIG = CONFIG_REGISTRAR.register("map_markers", MapMarkersConfig::new);
+  public static final RegistryDelegate<AdditionTimelineConfig> ADDITION_TIMELINE_CONFIG = CONFIG_REGISTRAR.register("addition_timeline", AdditionTimelineConfig::new);
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
   public static final RegistryDelegate<ReduceMotionFlashingConfigEntry> REDUCE_MOTION_FLASHING_CONFIG = CONFIG_REGISTRAR.register("reduce_motion_flashing", ReduceMotionFlashingConfigEntry::new);
   public static final RegistryDelegate<RetailFontConfigEntry> RETAIL_FONT_CONFIG = CONFIG_REGISTRAR.register("retail_font", RetailFontConfigEntry::new);
@@ -186,6 +189,7 @@ public class CoreMod {
   public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = CONFIG_REGISTRAR.register("auto_text", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE));
   public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);
   public static final RegistryDelegate<SaveAnywhereConfig> SAVE_ANYWHERE_CONFIG = CONFIG_REGISTRAR.register("save_anywhere", SaveAnywhereConfig::new);
+  public static final RegistryDelegate<DropRateConfig> DROP_RATE_CONFIG = CONFIG_REGISTRAR.register("drop_rate", DropRateConfig::new);
   public static final RegistryDelegate<AutoSaveAfterBattleConfig> AUTO_SAVE_AFTER_BATTLE_CONFIG = CONFIG_REGISTRAR.register("auto_save_after_battle", AutoSaveAfterBattleConfig::new);
   public static final RegistryDelegate<BoolConfigEntry> DISABLE_STATUS_EFFECTS_CONFIG = CONFIG_REGISTRAR.register("disable_status_effects", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY));
   public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = CONFIG_REGISTRAR.register("enemy_hp_bars", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE));

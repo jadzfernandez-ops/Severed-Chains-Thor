@@ -4327,7 +4327,7 @@ public class Battle extends EngineState<Battle> {
 
           if(!state.hasFlag(FLAG_NO_LOOT)) { // Hasn't already dropped loot
             for(final CombatantStruct1a8.ItemDrop drop : enemyCombatant.drops) {
-              if(simpleRand() * 100 >> 16 < drop.chance()) {
+              if(simpleRand() * 100 >> 16 < CONFIG.getConfig(CoreMod.DROP_RATE_CONFIG.get()).apply(drop.chance())) {
                 if(drop.item() instanceof final Equipment equipment) {
                   itemsDroppedByEnemies_800bc928.add(new EnemyDrop(equipment, () -> giveEquipment(equipment), () -> equipmentOverflow.add(equipment)));
                 } else if(drop.item() instanceof final ItemStack item) {
