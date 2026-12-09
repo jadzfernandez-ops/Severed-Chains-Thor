@@ -804,7 +804,7 @@ public class RetailSubmap extends Submap {
   }
 
   /** Texture data is RGBA bytes (0xAABBGGRR as an int); the map picture is ARGB */
-  private void copyToMapPicture(final int[] data, final int x, final int y, final int w, final int h) {
+  private void copyToMapPicture(final int[] data, final int x, final int y, final int w, final int h, final boolean opaqueOnly) {
     final int pictureW = this.backgroundRect.w;
     for(int row = 0; row < h; row++) {
       final int ty = y + row;
@@ -817,6 +817,9 @@ public class RetailSubmap extends Submap {
           continue;
         }
         final int c = data[row * w + col];
+        if(opaqueOnly && c == 0) {
+          continue;
+        }
         this.mapPicture[ty * pictureW + tx] = c & 0xff00ff00 | (c & 0xff) << 16 | c >>> 16 & 0xff;
       }
     }
@@ -906,7 +909,7 @@ public class RetailSubmap extends Submap {
           }
 
           this.backgroundTexture.data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, TextureDataType.UBYTE, data);
-          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h);
+          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, false);
         }
       }
     }
@@ -949,6 +952,11 @@ public class RetailSubmap extends Submap {
         });
 
         this.foregroundTextures[i].data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, TextureDataType.UBYTE, data);
+
+        // The background under these cut-outs is never seen in game and is often filled with a flat key colour
+        if(this.mapPicture != null) {
+          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, true);
+        }
       }
     }
 
