@@ -18,7 +18,8 @@ import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
 /** Party and enemy state for the second screen's battle panel. Built on the game thread, drawn on the UI thread. */
 public final class BattleSnapshot {
     public record Fighter(String name, int hp, int maxHp, int mp, int maxMp, int sp, int maxSp, boolean dragoon, int status,
-                          boolean turn, String addition, int additionLevel, int additionPresses) { }
+                          boolean turn, String addition, int additionLevel, int additionPresses,
+                          int additionUses, int additionUsesNext) { }
 
     public static final BattleSnapshot EMPTY = new BattleSnapshot(List.of(), List.of());
 
@@ -50,6 +51,8 @@ public final class BattleSnapshot {
             String addition = null;
             int level = 0;
             int presses = 0;
+            int uses = -1;
+            int usesNext = 0; // 0 = top level reached
             if(p.addition != null && p.selectedAddition_58 != null) {
                 try {
                     addition = p.addition.getName();
@@ -57,6 +60,11 @@ public final class BattleSnapshot {
                     if(info != null) {
                         level = info.level;
                         presses = p.addition.getHitCount(p.character, info);
+                        // Same numbers as the Additions screen: uses so far, and the total that gives the next level
+                        uses = info.xp;
+                        if(info.level < p.addition.getMaxLevel(p.character, info)) {
+                            usesNext = p.addition.getXpToNextLevel(p.character, info);
+                        }
                     }
                 } catch(final RuntimeException e) {
                     Log.w("SecondScreen", "Addition info unavailable", e);
@@ -66,7 +74,7 @@ public final class BattleSnapshot {
                 p.stats.getStat(LodMod.HP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.HP_STAT.get()).getMax(),
                 p.stats.getStat(LodMod.MP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.MP_STAT.get()).getMax(),
                 p.stats.getStat(LodMod.SP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.SP_STAT.get()).getMax(),
-                p.isDragoon(), p.status_0e, p == turn, addition, level, presses));
+                p.isDragoon(), p.status_0e, p == turn, addition, level, presses, uses, usesNext));
         }
 
         final List<Fighter> enemies = new ArrayList<>();
@@ -83,7 +91,7 @@ public final class BattleSnapshot {
             }
             enemies.add(new Fighter(name != null ? name : "Enemy",
                 m.stats.getStat(LodMod.HP_STAT.get()).getCurrent(), m.stats.getStat(LodMod.HP_STAT.get()).getMax(),
-                0, 0, 0, 0, false, m.status_0e, m == turn, null, 0, 0));
+                0, 0, 0, 0, false, m.status_0e, m == turn, null, 0, 0, -1, 0));
         }
 
         return new BattleSnapshot(List.copyOf(party), List.copyOf(enemies));

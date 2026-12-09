@@ -135,9 +135,19 @@ final class BattleView extends View {
         if(f.addition() != null && line + 30.0f < y + h) {
             final String label = f.addition() + (f.additionLevel() > 0 ? "  Lv " + f.additionLevel() : "");
             canvas.drawText(label, ix, line + 30.0f, this.small);
+            // Uses towards the next level, right-aligned
+            float right = x + w - 20.0f;
+            if(f.additionUses() >= 0) {
+                final String uses = f.additionUsesNext() > 0
+                    ? "Uses " + f.additionUses() + " / " + f.additionUsesNext()
+                    : "Uses " + f.additionUses() + " \u00b7 Max";
+                final float usesW = this.small.measureText(uses);
+                canvas.drawText(uses, right - usesW, line + 30.0f, this.small);
+                right -= usesW + 24.0f;
+            }
             // One dot per button press of the Addition
             float dx = ix + this.small.measureText(label) + 26.0f;
-            for(int i = 0; i < f.additionPresses() && dx < x + w - 20.0f; i++, dx += 30.0f) {
+            for(int i = 0; i < f.additionPresses() && dx < right - 10.0f; i++, dx += 30.0f) {
                 canvas.drawCircle(dx, line + 21.0f, 10.0f, this.press);
                 canvas.drawCircle(dx, line + 21.0f, 10.0f, this.pressEdge);
             }
