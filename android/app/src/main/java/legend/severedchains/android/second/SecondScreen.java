@@ -22,9 +22,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import legend.core.Config;
 import legend.core.platform.MapMarkers;
 import legend.core.platform.SecondScreenMode;
 import legend.game.combat.Battle;
+import legend.game.combat.DropRate;
+import legend.game.combat.bent.MonsterBattleEntity;
+import legend.game.fmv.Fmv;
+import legend.game.scripting.ScriptState;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.submap.SMap;
@@ -37,6 +42,7 @@ import static legend.game.EngineStates.currentEngineState_8004dd04;
 import static legend.game.FullScreenEffects.fullScreenEffect_800bb140;
 import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
+import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
 
 /**
  * Second display (AYN Thor lower screen): a map while exploring, and the field / world map menus ("move" design: while
@@ -65,9 +71,14 @@ public final class SecondScreen {
     private TabBar tabBar;
     private PartyView partyView;
     private CollectionView collectionView;
+    private BestiaryView bestiaryView;
+    private TurboButton turboButton;
     private static final String PREFS = "second_screen";
     private static final String PREF_TAB = "tab";
     private static final int SCENE_FRAMES = 120; // about 2 s of a cutscene before Auto switches to the party
+    private static final int SCENE_TURBO_FRAMES = 30; // half a second, so a short pause in control doesn't speed up
+    private static final int TURBO_SPEED = 3; // the game's own Turbo key uses triple speed
+    private static final int TURBO_WIDTH = 200;
 
     // UI -> GL
     private volatile Surface menuSurface;
@@ -75,6 +86,7 @@ public final class SecondScreen {
     private volatile int menuHeight;
     private volatile boolean showing;
     private volatile int selectedTab = TabBar.AUTO;
+    private volatile boolean turboTapped;
 
     // GL thread state
     private final MapSampler sampler = new MapSampler();
@@ -90,10 +102,15 @@ public final class SecondScreen {
     private int shownPage = -1;
     private int pageCounter;
     private int menuErrorLogs;
+    private final Bestiary bestiary;
+    private boolean turboOwned;
+    private int speedBeforeTurbo = 1;
+    private boolean sceneTurboShown;
 
     public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
         this.activity = activity;
         this.glQueue = glQueue;
+        this.bestiary = new Bestiary(activity.getFilesDir());
         instance = this;
     }
 
@@ -131,25 +148,33 @@ public final class SecondScreen {
                 SecondScreen.this.mapView = new MapView(this.getContext());
                 SecondScreen.this.partyView = new PartyView(this.getContext());
                 SecondScreen.this.collectionView = new CollectionView(this.getContext());
+                SecondScreen.this.bestiaryView = new BestiaryView(this.getContext());
+                SecondScreen.this.turboButton = new TurboButton(this.getContext(), on -> SecondScreen.this.turboTapped = on);
                 SecondScreen.this.tabBar = new TabBar(this.getContext(), SecondScreen.this.selectedTab, SecondScreen.this::pickTab);
                 root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
                 // Tabs on top, the chosen page below
                 final android.widget.LinearLayout column = new android.widget.LinearLayout(this.getContext());
                 column.setOrientation(android.widget.LinearLayout.VERTICAL);
-                column.addView(SecondScreen.this.tabBar, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 88));
+                // The Turbo button sits at the right end of the tab row (and stays there over the battle panel)
+                final android.widget.LinearLayout.LayoutParams tabParams = new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 88);
+                tabParams.setMargins(0, 0, TURBO_WIDTH, 0);
+                column.addView(SecondScreen.this.tabBar, tabParams);
                 final FrameLayout pages = new FrameLayout(this.getContext());
                 pages.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 pages.addView(SecondScreen.this.partyView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 pages.addView(SecondScreen.this.collectionView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                pages.addView(SecondScreen.this.bestiaryView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 SecondScreen.this.partyView.setVisibility(android.view.View.GONE);
                 SecondScreen.this.collectionView.setVisibility(android.view.View.GONE);
+                SecondScreen.this.bestiaryView.setVisibility(android.view.View.GONE);
                 column.addView(pages, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
                 SecondScreen.this.content = column;
                 root.addView(column, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 SecondScreen.this.battleView = new BattleView(this.getContext());
                 SecondScreen.this.battleView.setVisibility(android.view.View.GONE);
                 root.addView(SecondScreen.this.battleView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                root.addView(SecondScreen.this.turboButton, new FrameLayout.LayoutParams(TURBO_WIDTH, 88, android.view.Gravity.TOP | android.view.Gravity.END));
                 this.setContentView(root);
             }
         };
@@ -177,6 +202,9 @@ public final class SecondScreen {
         this.tabBar = null;
         this.partyView = null;
         this.collectionView = null;
+        this.bestiaryView = null;
+        this.turboButton = null;
+        this.turboTapped = false;
     }
 
     private final TextureView.SurfaceTextureListener menuListener = new TextureView.SurfaceTextureListener() {
@@ -231,6 +259,9 @@ public final class SecondScreen {
     private void postBattle(final BattleSnapshot snapshot) {
         this.activity.runOnUiThread(() -> {
             if(this.battleView != null) {
+                if(this.turboButton != null) {
+                    this.turboButton.setBacked(snapshot == null);
+                }
                 if(snapshot == null) {
                     this.battleView.setVisibility(android.view.View.GONE);
                 } else {
@@ -255,6 +286,9 @@ public final class SecondScreen {
                 // The menu TextureView sits behind the tabs and pages
                 this.content.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
             }
+            if(this.turboButton != null) {
+                this.turboButton.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+            }
         });
     }
 
@@ -272,6 +306,7 @@ public final class SecondScreen {
             this.mapView.setVisibility(page == TabBar.MAP ? android.view.View.VISIBLE : android.view.View.GONE);
             this.partyView.setVisibility(page == TabBar.PARTY ? android.view.View.VISIBLE : android.view.View.GONE);
             this.collectionView.setVisibility(page == TabBar.COLLECTION ? android.view.View.VISIBLE : android.view.View.GONE);
+            this.bestiaryView.setVisibility(page == TabBar.BESTIARY ? android.view.View.VISIBLE : android.view.View.GONE);
             if(auto) {
                 this.tabBar.setAutoShows(page);
             }
@@ -294,6 +329,22 @@ public final class SecondScreen {
         });
     }
 
+    private void postBestiary(final java.util.List<Bestiary.Entry> entries, final DropRate rate) {
+        this.activity.runOnUiThread(() -> {
+            if(this.bestiaryView != null) {
+                this.bestiaryView.show(entries, rate);
+            }
+        });
+    }
+
+    private void postSceneTurbo(final boolean scene) {
+        this.activity.runOnUiThread(() -> {
+            if(this.turboButton != null) {
+                this.turboButton.setSceneTurbo(scene);
+            }
+        });
+    }
+
     /** A cutscene in the field (the game turns off the menu and the interaction marks); ordinary conversations don't count */
     private static boolean inScene() {
         return currentEngineState_8004dd04 instanceof SMap && gameState_800babc8 != null && gameState_800babc8.indicatorsDisabled_4e3;
@@ -308,7 +359,57 @@ public final class SecondScreen {
         }
     }
 
+    private static boolean cutsceneTurboEnabled() {
+        try {
+            final Boolean on = CONFIG.getConfig(CoreMod.CUTSCENE_TURBO_CONFIG.get());
+            return on == null || on;
+        } catch(final RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static DropRate dropRate() {
+        try {
+            final DropRate rate = CONFIG.getConfig(CoreMod.DROP_RATE_CONFIG.get());
+            return rate != null ? rate : DropRate.ORIGINAL;
+        } catch(final RuntimeException e) {
+            return DropRate.ORIGINAL;
+        }
+    }
+
     // ---------------------------------------------------------------- GL thread
+
+    /**
+     * Triple speed while the Turbo button is on or Cutscene Turbo sees a cutscene; never during videos. The speed the
+     * player had before comes back afterwards. Not stored in the config file, so a closed app always starts at normal speed.
+     */
+    private void applyTurbo(final boolean wanted) {
+        final boolean want = wanted && !Fmv.isPlaying;
+        if(want && !this.turboOwned) {
+            this.speedBeforeTurbo = Config.getGameSpeedMultiplier();
+            this.turboOwned = true;
+            Config.setGameSpeedMultiplierUnsaved(TURBO_SPEED);
+            Log.i(TAG, "Turbo on (speed was " + this.speedBeforeTurbo + ")");
+        } else if(!want && this.turboOwned) {
+            this.turboOwned = false;
+            Config.setGameSpeedMultiplierUnsaved(Math.max(1, this.speedBeforeTurbo));
+            Log.i(TAG, "Turbo off");
+        }
+    }
+
+    /** The enemies of the running battle, for the bestiary */
+    private void recordEnemies() {
+        if(battleState_8006e398 == null) {
+            return;
+        }
+        final java.util.List<MonsterBattleEntity> monsters = new java.util.ArrayList<>();
+        for(final ScriptState<MonsterBattleEntity> s : battleState_8006e398.aliveMonsterBents_ebc) {
+            if(s != null && s.innerStruct_00 != null) {
+                monsters.add(s.innerStruct_00);
+            }
+        }
+        this.bestiary.see(monsters);
+    }
 
     private static SecondScreenMode mode() {
         try {
@@ -340,6 +441,15 @@ public final class SecondScreen {
     public void onGlFrame(final AndroidGlesRenderApi api, final boolean stretch) {
         final SecondScreenMode mode = this.showing ? mode() : SecondScreenMode.OFF;
         this.updateEglSurface();
+
+        this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
+        final boolean sceneTurbo = this.showing && this.sceneFrames > SCENE_TURBO_FRAMES && cutsceneTurboEnabled() && !Fmv.isPlaying;
+        // Paused while a field menu is open: the menu covers the button on the lower screen
+        this.applyTurbo((this.showing && this.turboTapped || sceneTurbo) && !fieldMenuOpen());
+        if(sceneTurbo != this.sceneTurboShown) {
+            this.sceneTurboShown = sceneTurbo;
+            this.postSceneTurbo(sceneTurbo);
+        }
 
         final boolean menuOpen = fieldMenuOpen();
         final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && menuOpen && api.hasFrozenPicture();
@@ -387,6 +497,11 @@ public final class SecondScreen {
                 }
                 this.battleShown = true;
                 this.postBattle(snapshot);
+                try {
+                    this.recordEnemies();
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Bestiary update failed", e);
+                }
             }
             // The Addition time line needs every frame while an Addition runs
             BattleSnapshot.AdditionTiming timing = null;
@@ -406,13 +521,13 @@ public final class SecondScreen {
         }
         if(this.battleShown) {
             this.battleShown = false;
+            this.bestiary.battleEnded();
             this.lastTimingFrame = Integer.MIN_VALUE;
             this.postTiming(null);
             this.postBattle(null);
         }
 
         // Which page: the chosen tab, or for Auto the map, or the party during a longer scene
-        this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
         final int tab = this.selectedTab;
         final int page = tab == TabBar.AUTO ? (this.sceneFrames > SCENE_FRAMES ? TabBar.PARTY : TabBar.MAP) : tab;
         if(page != this.shownPage) {
@@ -430,6 +545,13 @@ public final class SecondScreen {
                 } catch(final RuntimeException e) {
                     Log.w(TAG, "Party sampling failed", e);
                 }
+            }
+            return;
+        }
+        if(page == TabBar.BESTIARY) {
+            if(!menu && ++this.pageCounter >= 30) {
+                this.pageCounter = 0;
+                this.postBestiary(this.bestiary.entries(), dropRate());
             }
             return;
         }

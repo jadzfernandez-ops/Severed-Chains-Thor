@@ -155,7 +155,7 @@ public final class BattleSnapshot {
         return new BattleSnapshot(List.copyOf(party), List.copyOf(enemies));
     }
 
-    private static String elementName(final Element e) {
+    static String elementName(final Element e) {
         final String id = e.getRegistryId().entryId();
         return id.isEmpty() ? id : Character.toUpperCase(id.charAt(0)) + id.substring(1);
     }

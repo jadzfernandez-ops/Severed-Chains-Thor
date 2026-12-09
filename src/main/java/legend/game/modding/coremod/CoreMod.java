@@ -66,6 +66,7 @@ import legend.game.modding.coremod.config.ScreenFillConfig;
 import legend.game.modding.coremod.config.SecondScreenConfig;
 import legend.game.modding.coremod.config.MapMarkersConfig;
 import legend.game.modding.coremod.config.AdditionTimelineConfig;
+import legend.game.modding.coremod.config.CutsceneTurboConfig;
 import legend.game.modding.coremod.config.DropRateConfig;
 import legend.game.modding.coremod.config.RumbleIntensityConfigEntry;
 import legend.game.modding.coremod.config.RunByDefaultConfig;
@@ -128,6 +129,7 @@ public class CoreMod {
   public static final RegistryDelegate<SecondScreenConfig> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", SecondScreenConfig::new);
   public static final RegistryDelegate<MapMarkersConfig> MAP_MARKERS_CONFIG = CONFIG_REGISTRAR.register("map_markers", MapMarkersConfig::new);
   public static final RegistryDelegate<AdditionTimelineConfig> ADDITION_TIMELINE_CONFIG = CONFIG_REGISTRAR.register("addition_timeline", AdditionTimelineConfig::new);
+  public static final RegistryDelegate<CutsceneTurboConfig> CUTSCENE_TURBO_CONFIG = CONFIG_REGISTRAR.register("cutscene_turbo", CutsceneTurboConfig::new);
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
   public static final RegistryDelegate<ReduceMotionFlashingConfigEntry> REDUCE_MOTION_FLASHING_CONFIG = CONFIG_REGISTRAR.register("reduce_motion_flashing", ReduceMotionFlashingConfigEntry::new);
   public static final RegistryDelegate<RetailFontConfigEntry> RETAIL_FONT_CONFIG = CONFIG_REGISTRAR.register("retail_font", RetailFontConfigEntry::new);

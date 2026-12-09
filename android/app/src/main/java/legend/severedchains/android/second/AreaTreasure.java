@@ -26,11 +26,16 @@ import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 final class AreaTreasure {
     private static final String TAG = "SecondScreenMap";
 
-    /** Chest and Stardust flags of an area, and the disc (1-4) its first map comes from */
-    record Area(int[] chestFlags, int[] stardustFlags, int disc) { }
+    /** Chest flags with what each chest holds, Stardust flags, and the disc (1-4) the area's first map comes from */
+    record Area(int[] chestFlags, int[] chestItems, int[] stardustFlags, int disc) { }
 
-    /** One line of the collection checklist */
-    record Row(int disc, String name, int chestsOpened, int chests, int stardustFound, int stardust) { }
+    /** One line of the collection checklist, with the names of the chests still closed */
+    record Row(int disc, String name, int chestsOpened, int chests, int stardustFound, int stardust, List<String> closedChests) {
+        /** Same disc and name: the key that keeps a row opened when the list is rebuilt */
+        String key() {
+            return this.disc + "\u0000" + this.name;
+        }
+    }
 
     private static final Map<Integer, Area> AREAS = new ConcurrentHashMap<>();
     private static final Map<Integer, Boolean> QUEUED = new ConcurrentHashMap<>();
@@ -61,6 +66,7 @@ final class AreaTreasure {
     static List<Row> checklist(final int[] progress) {
         final int count = Math.min(RetailSubmap.areaCount(), submapNames_8011c108.length);
         final Map<String, int[]> rows = new LinkedHashMap<>();
+        final Map<String, List<String>> closed = new LinkedHashMap<>();
         int done = 0;
         int total = 0;
         for(int area = 1; area < count; area++) {
@@ -77,7 +83,14 @@ final class AreaTreasure {
                 continue;
             }
             // Some names are used by several areas (two "Forest"s): one line per disc and name
-            final int[] row = rows.computeIfAbsent(found.disc + "\u0000" + submapNames_8011c108[area], k -> new int[5]);
+            final String key = found.disc + "\u0000" + submapNames_8011c108[area];
+            final int[] row = rows.computeIfAbsent(key, k -> new int[5]);
+            final List<String> names = closed.computeIfAbsent(key, k -> new ArrayList<>());
+            for(int c = 0; c < found.chestFlags.length; c++) {
+                if(!MapSampler.isChestOpened(found.chestFlags[c])) {
+                    names.add(MapSampler.contentsName(found.chestItems[c]));
+                }
+            }
             row[0] = found.disc;
             row[1] += openedChests(found);
             row[2] += found.chestFlags.length;
@@ -89,7 +102,7 @@ final class AreaTreasure {
         final List<Row> out = new ArrayList<>();
         for(final Map.Entry<String, int[]> e : rows.entrySet()) {
             final int[] r = e.getValue();
-            out.add(new Row(r[0], e.getKey().substring(e.getKey().indexOf('\u0000') + 1), r[1], r[2], r[3], r[4]));
+            out.add(new Row(r[0], e.getKey().substring(e.getKey().indexOf('\u0000') + 1), r[1], r[2], r[3], r[4], List.copyOf(closed.get(e.getKey()))));
         }
         out.sort((a, b) -> a.disc != b.disc ? Integer.compare(a.disc, b.disc) : 0);
         return out;
@@ -133,7 +146,7 @@ final class AreaTreasure {
                 newRoot = new NewRootStruct(Loader.loadFileSync("SUBMAP/NEWROOT.RDT"));
             }
 
-            final Map<Integer, Boolean> chests = new LinkedHashMap<>();
+            final Map<Integer, Integer> chests = new LinkedHashMap<>(); // flag -> contents
             final Map<Integer, MapSampler.Stardust> stardust = new LinkedHashMap<>();
             int maps = 0;
             int disc = 0;
@@ -173,7 +186,7 @@ final class AreaTreasure {
                         if(i > 0) {
                             final int[] chest = MapSampler.chestInfo(words);
                             if(chest != null) {
-                                chests.put(chest[1], Boolean.TRUE);
+                                chests.putIfAbsent(chest[1], chest[0]);
                             }
                         }
                         MapSampler.readStardustTable(words, stardust);
@@ -182,13 +195,14 @@ final class AreaTreasure {
             }
 
             final int[] chestFlags = chests.keySet().stream().mapToInt(Integer::intValue).toArray();
+            final int[] chestItems = chests.values().stream().mapToInt(Integer::intValue).toArray();
             final List<Integer> starFlags = new ArrayList<>(stardust.keySet());
-            final Area result = new Area(chestFlags, starFlags.stream().mapToInt(Integer::intValue).toArray(), Math.max(1, disc));
+            final Area result = new Area(chestFlags, chestItems, starFlags.stream().mapToInt(Integer::intValue).toArray(), Math.max(1, disc));
             AREAS.put(area, result);
             Log.i(TAG, "Area " + area + ": " + maps + " map(s), " + chestFlags.length + " chest(s), " + result.stardustFlags.length + " Stardust, disc " + result.disc);
         } catch(final RuntimeException e) {
             Log.w(TAG, "Area scan failed for " + area, e);
-            AREAS.put(area, new Area(new int[0], new int[0], 1));
+            AREAS.put(area, new Area(new int[0], new int[0], new int[0], 1));
         }
     }
 }

@@ -91,6 +91,11 @@ public final class Config {
     properties.setProperty("game_speed_multiplier", String.valueOf(multiplier));
   }
 
+  /** Changes the speed for now without storing it in the config file (lower-screen turbo on Android) */
+  public static void setGameSpeedMultiplierUnsaved(final int multiplier) {
+    gameSpeedMultiplier = multiplier;
+  }
+
   public static int getLoadedGameSpeedMultiplier() {
     return loadedGameSpeedMultiplier;
   }

@@ -94,9 +94,10 @@ final class BattleView extends View {
 
         // Party on the left (or top), enemies on the right (or bottom)
         final float partyW = wide ? this.getWidth() * 0.6f - pad * 1.5f : this.getWidth() - pad * 2;
-        canvas.drawText("PARTY", pad, pad + 26.0f, this.header);
+        // The header row is as tall as the Turbo button in the top right corner
+        canvas.drawText("PARTY", pad, 56.0f, this.header);
         final int n = Math.max(1, s.party.size());
-        final float partyTop = pad + 44.0f;
+        final float partyTop = 96.0f;
         final float partyBottom = wide ? this.getHeight() - pad : this.getHeight() * 0.62f;
         final float cardH = Math.min(300.0f, (partyBottom - partyTop - (n - 1) * 16.0f) / n);
         for(int i = 0; i < s.party.size(); i++) {

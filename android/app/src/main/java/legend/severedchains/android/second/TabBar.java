@@ -16,7 +16,8 @@ final class TabBar extends View {
     static final int MAP = 1;
     static final int PARTY = 2;
     static final int COLLECTION = 3;
-    private static final String[] LABELS = {"Auto", "Map", "Party", "Collection"};
+    static final int BESTIARY = 4;
+    private static final String[] LABELS = {"Auto", "Map", "Party", "Collection", "Bestiary"};
 
     private final Paint back = fill(Color.rgb(10, 11, 18));
     private final Paint tab = fill(Color.rgb(30, 34, 48));
@@ -53,7 +54,7 @@ final class TabBar extends View {
 
     private static Paint text(final int colour) {
         final Paint p = fill(colour);
-        p.setTextSize(28.0f);
+        p.setTextSize(26.0f);
         p.setFakeBoldText(true);
         return p;
     }
