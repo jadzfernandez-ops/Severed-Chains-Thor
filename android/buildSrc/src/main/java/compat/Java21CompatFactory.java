@@ -45,9 +45,17 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
   @Override
   public ClassVisitor createClassVisitor(final ClassContext classContext, final ClassVisitor next) {
     return new ClassRemapper(new ClassVisitor(Opcodes.ASM9, next) {
+      private String className;
+
+      @Override
+      public void visit(final int version, final int access, final String name, final String signature, final String superName, final String[] interfaces) {
+        this.className = name;
+        super.visit(version, access, name, signature, superName, interfaces);
+      }
+
       @Override
       public MethodVisitor visitMethod(final int access, final String name, final String descriptor, final String signature, final String[] exceptions) {
-        return new Rewriter(super.visitMethod(access, name, descriptor, signature, exceptions));
+        return new Rewriter(super.visitMethod(access, name, descriptor, signature, exceptions), this.className);
       }
     }, new SimpleRemapper(REMAP));
   }
@@ -59,8 +67,17 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
   }
 
   private static final class Rewriter extends MethodVisitor {
-    Rewriter(final MethodVisitor mv) {
+    private final String className;
+    private boolean pushedExtra;
+
+    Rewriter(final MethodVisitor mv, final String className) {
       super(Opcodes.ASM9, mv);
+      this.className = className;
+    }
+
+    @Override
+    public void visitMaxs(final int maxStack, final int maxLocals) {
+      super.visitMaxs(this.pushedExtra ? maxStack + 1 : maxStack, maxLocals);
     }
 
     private void callStatic(final String name, final String descriptor) {
@@ -82,6 +99,16 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
       }
 
       switch(owner) {
+        // log4j's LogManager.getLogger()/getFormatterLogger() find the caller with a stack walk that fails on ART; pass the class
+        case "org/apache/logging/log4j/LogManager" -> {
+          if((name.equals("getLogger") || name.equals("getFormatterLogger")) && descriptor.equals("()Lorg/apache/logging/log4j/Logger;")) {
+            super.visitLdcInsn(org.objectweb.asm.Type.getObjectType(this.className));
+            super.visitMethodInsn(Opcodes.INVOKESTATIC, owner, name, "(Ljava/lang/Class;)Lorg/apache/logging/log4j/Logger;", false);
+            this.pushedExtra = true;
+            return;
+          }
+        }
+
         case "java/lang/Math" -> {
           if(name.equals("clamp") || name.equals("ceilDiv") || name.equals("ceilMod")) {
             this.callStatic(name, descriptor);

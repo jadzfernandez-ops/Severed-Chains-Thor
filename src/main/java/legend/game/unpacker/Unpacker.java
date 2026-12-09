@@ -248,7 +248,7 @@ public final class Unpacker {
                 }
               });
             } else {
-              DebugHelper.sleep(0);
+              DebugHelper.sleep(1);
             }
 
             // Won't catch everything since it's set async
@@ -352,7 +352,8 @@ public final class Unpacker {
       // cached pool can create thousands of workers while FileBackedFileData
       // serialises access to each RandomAccessFile. Keep the low-memory path
       // bounded; desktop behaviour remains unchanged.
-      return Executors.newFixedThreadPool(2);
+      // One extra thread: the unpack loops park a status reporter in the pool for the whole run.
+      return Executors.newFixedThreadPool(1 + Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4));
     }
     return Executors.newCachedThreadPool();
   }

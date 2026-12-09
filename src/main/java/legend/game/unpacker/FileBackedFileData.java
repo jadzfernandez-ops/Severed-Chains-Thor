@@ -27,7 +27,16 @@ public class FileBackedFileData extends FileData {
     }
   }
 
+  /** Read window shared by every slice of one file. Small reads on Android's /sdcard (FUSE) cost a system call each. */
+  private static final class Window {
+    private static final int SIZE = 64 * 1024;
+    final byte[] data = new byte[SIZE];
+    long start = -1;
+    int length;
+  }
+
   private final RandomAccessFile file;
+  private final Window window;
   private final Path path;
   private final int offset;
   private final int size;
@@ -37,6 +46,7 @@ public class FileBackedFileData extends FileData {
   public FileBackedFileData(final Path path, final int offset, final int size) throws FileNotFoundException {
     super(null, offset, size);
     this.file = new RandomAccessFile(path.toFile(), "rw");
+    this.window = new Window();
     this.path = path;
     this.offset = offset;
     this.size = size;
@@ -46,6 +56,7 @@ public class FileBackedFileData extends FileData {
   public FileBackedFileData(final FileBackedFileData data, final int offset, final int size) {
     super(null, offset, size);
     this.file = data.file;
+    this.window = data.window;
     this.path = data.path;
     this.offset = offset;
     this.size = size;
@@ -54,6 +65,42 @@ public class FileBackedFileData extends FileData {
   @Override
   public FileData slice(final int offset, final int size) {
     return new FileBackedFileData(this, this.offset + offset, size);
+  }
+
+  /** Copies {@code count} bytes at absolute file position {@code pos} through the read window. Caller holds the file lock. */
+  private void readCached(final long pos, final byte[] dest, final int destOffset, final int count) throws IOException {
+    final Window w = this.window;
+    if(w.start < 0 || pos < w.start || pos + count > w.start + w.length) {
+      if(count > Window.SIZE / 2) {
+        this.file.seek(pos);
+        int done = 0;
+        while(done < count) {
+          final int n = this.file.read(dest, destOffset + done, count - done);
+          if(n <= 0) {
+            break;
+          }
+          done += n;
+        }
+        return;
+      }
+      this.file.seek(pos);
+      int filled = 0;
+      while(filled < Window.SIZE) {
+        final int n = this.file.read(w.data, filled, Window.SIZE - filled);
+        if(n <= 0) {
+          break;
+        }
+        filled += n;
+      }
+      w.start = pos;
+      w.length = filled;
+    }
+    // Like RandomAccessFile.read: bytes past the end of the file are left as they were
+    System.arraycopy(w.data, (int)(pos - w.start), dest, destOffset, (int)Math.max(0, Math.min(count, w.start + w.length - pos)));
+  }
+
+  private void invalidateWindow() {
+    this.window.start = -1;
   }
 
   @Override
@@ -74,8 +121,7 @@ public class FileBackedFileData extends FileData {
   public void read(final int srcOffset, final byte[] dest, final int destOffset, final int size) {
     synchronized(this.file) {
       try {
-        this.file.seek(this.offset + srcOffset);
-        this.file.read(dest, destOffset, size);
+        this.readCached((long)this.offset + srcOffset, dest, destOffset, size);
       } catch(final IOException e) {
         throw new RuntimeException(e);
       }
@@ -86,6 +132,7 @@ public class FileBackedFileData extends FileData {
   public void write(final int srcOffset, final byte[] src, final int destOffset, final int size) {
     synchronized(this.file) {
       try {
+        this.invalidateWindow();
         this.file.seek(this.offset + destOffset);
         this.file.write(src, srcOffset, size);
       } catch(final IOException e) {
@@ -98,8 +145,8 @@ public class FileBackedFileData extends FileData {
   public byte readByte(final int offset) {
     synchronized(this.file) {
       try {
-        this.file.seek(this.offset + offset);
-        return this.file.readByte();
+        this.readCached((long)this.offset + offset, this.buffer, 0, 1);
+        return this.buffer[0];
       } catch(final IOException e) {
         throw new RuntimeException(e);
       }
@@ -110,6 +157,7 @@ public class FileBackedFileData extends FileData {
   public void writeByte(final int offset, final int val) {
     synchronized(this.file) {
       try {
+        this.invalidateWindow();
         this.file.seek(this.offset + offset);
         this.file.write(val);
       } catch(final IOException e) {
@@ -122,8 +170,7 @@ public class FileBackedFileData extends FileData {
   public short readShort(final int offset) {
     synchronized(this.file) {
       try {
-        this.file.seek(this.offset + offset);
-        this.file.read(this.buffer, 0, 2);
+        this.readCached((long)this.offset + offset, this.buffer, 0, 2);
         return MathHelper.getShort(this.buffer, 0);
       } catch(final IOException e) {
         throw new RuntimeException(e);
@@ -135,6 +182,7 @@ public class FileBackedFileData extends FileData {
   public void writeShort(final int offset, final int val) {
     synchronized(this.file) {
       try {
+        this.invalidateWindow();
         this.file.seek(this.offset + offset);
         MathHelper.setShort(this.buffer, 0, (short)val);
         this.file.write(this.buffer, 0, 2);
@@ -148,8 +196,7 @@ public class FileBackedFileData extends FileData {
   public int readInt(final int offset) {
     synchronized(this.file) {
       try {
-        this.file.seek(this.offset + offset);
-        this.file.read(this.buffer, 0, 4);
+        this.readCached((long)this.offset + offset, this.buffer, 0, 4);
         return MathHelper.getInt(this.buffer, 0);
       } catch(final IOException e) {
         throw new RuntimeException(e);
@@ -163,6 +210,7 @@ public class FileBackedFileData extends FileData {
       try {
         this.file.seek(this.offset + offset);
         MathHelper.setInt(this.buffer, 0, val);
+        this.invalidateWindow();
         this.file.write(this.buffer, 0, 4);
       } catch(final IOException e) {
         throw new RuntimeException(e);

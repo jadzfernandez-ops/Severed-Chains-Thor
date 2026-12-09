@@ -160,6 +160,12 @@ public abstract class PlatformManager {
   /** Android/Dex hosts explicitly register built-in mods and listeners. */
   public boolean usesBundledModDiscovery() { return false; }
 
+  /** Whether the screen fill setting applies (fixed-size screens such as Android) */
+  public boolean hasScreenFillModes() { return false; }
+
+  /** Called when the screen fill setting changes */
+  public void screenFillChanged() { }
+
   /** Whether this host can consume the desktop release/self-update channel. */
   public boolean supportsUpdateChecks() { return true; }
 }

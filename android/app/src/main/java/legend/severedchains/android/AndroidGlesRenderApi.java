@@ -1,6 +1,7 @@
 package legend.severedchains.android;
 
 import android.content.res.AssetManager;
+import android.opengl.EGL14;
 import android.opengl.GLES30;
 
 import java.io.IOException;
@@ -60,6 +61,120 @@ public final class AndroidGlesRenderApi implements RenderApi {
         this.assets = assets;
     }
 
+    // Host picture: the engine's "backbuffer". The engine draws its final screen quad here instead of the EGL
+    // surface; present() scales it onto the real surface. Keeps the engine independent of the display size
+    // and lets a second display show the same picture later.
+    private int hostFbo;
+    private int hostTexture;
+    private int hostWidth;
+    private int hostHeight;
+    private int windowWidth = 640;
+    private int windowHeight = 480;
+
+    /** Size the engine believes its window has; its final-quad viewport (0, 0, w, h) maps to the whole host. */
+    public void setWindowSize(final int width, final int height) {
+        if(width > 0) this.windowWidth = width;
+        if(height > 0) this.windowHeight = height;
+    }
+
+    private void ensureHost(final int width, final int height) {
+        if(this.hostFbo != 0 && this.hostWidth == width && this.hostHeight == height) {
+            return;
+        }
+        final int[] previous = new int[1];
+        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, previous, 0);
+        final boolean wasHost = this.hostFbo != 0 && previous[0] == this.hostFbo;
+        this.deleteHost();
+
+        final int[] ids = new int[1];
+        GLES30.glGenTextures(1, ids, 0);
+        this.hostTexture = ids[0];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, this.hostTexture);
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, height);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0);
+        AndroidGlesTextureResource.unbindAll();
+
+        GLES30.glGenFramebuffers(1, ids, 0);
+        this.hostFbo = ids[0];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, this.hostTexture, 0);
+        final int status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER);
+        if(status != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, previous[0]);
+            this.deleteHost();
+            throw new IllegalStateException("Host framebuffer incomplete: 0x" + Integer.toHexString(status));
+        }
+        GLES30.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        this.hostWidth = width;
+        this.hostHeight = height;
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, wasHost || previous[0] == 0 ? this.hostFbo : previous[0]);
+    }
+
+    private void deleteHost() {
+        if(this.hostFbo != 0) GLES30.glDeleteFramebuffers(1, new int[] {this.hostFbo}, 0);
+        if(this.hostTexture != 0) GLES30.glDeleteTextures(1, new int[] {this.hostTexture}, 0);
+        this.hostFbo = 0;
+        this.hostTexture = 0;
+        this.hostWidth = 0;
+        this.hostHeight = 0;
+    }
+
+    /**
+     * Copies the host picture onto the EGL surface. Called once per surface frame (every frame is swapped,
+     * so the latest picture is always presented). {@code stretch} fills the surface; otherwise the host's
+     * aspect ratio is kept with black bars.
+     */
+    public void present(final boolean stretch) {
+        if(!this.created || this.hostFbo == 0) {
+            return;
+        }
+        final int[] size = new int[2];
+        final android.opengl.EGLDisplay display = EGL14.eglGetCurrentDisplay();
+        final android.opengl.EGLSurface draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
+        EGL14.eglQuerySurface(display, draw, EGL14.EGL_WIDTH, size, 0);
+        EGL14.eglQuerySurface(display, draw, EGL14.EGL_HEIGHT, size, 1);
+        final int sw = size[0] > 0 ? size[0] : this.surfaceWidth;
+        final int sh = size[1] > 0 ? size[1] : this.surfaceHeight;
+
+        int dx = 0;
+        int dy = 0;
+        int dw = sw;
+        int dh = sh;
+        if(!stretch) {
+            final float scale = Math.min((float)sw / this.hostWidth, (float)sh / this.hostHeight);
+            dw = Math.round(this.hostWidth * scale);
+            dh = Math.round(this.hostHeight * scale);
+            // Snap within a pixel of the full size so rounding doesn't leave a 1-pixel bar
+            if(Math.abs(dw - sw) <= 1) dw = sw;
+            if(Math.abs(dh - sh) <= 1) dh = sh;
+            dx = (sw - dw) / 2;
+            dy = (sh - dh) / 2;
+        }
+
+        final float[] clear = new float[4];
+        GLES30.glGetFloatv(GLES30.GL_COLOR_CLEAR_VALUE, clear, 0);
+        final boolean scissor = GLES30.glIsEnabled(GLES30.GL_SCISSOR_TEST);
+        if(scissor) GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+        GLES30.glColorMask(true, true, true, true);
+
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, this.hostFbo);
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, sw, sh);
+        if(dx != 0 || dy != 0 || dw != sw || dh != sh) {
+            GLES30.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        }
+        GLES30.glBlitFramebuffer(0, 0, this.hostWidth, this.hostHeight, dx, dy, dx + dw, dy + dh,
+            GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_LINEAR);
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
+        GLES30.glClearColor(clear[0], clear[1], clear[2], clear[3]);
+        if(scissor) GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+    }
+
     public void setSurfaceSize(final int width, final int height) {
         if(width > 0) this.surfaceWidth = width;
         if(height > 0) this.surfaceHeight = height;
@@ -104,6 +219,7 @@ public final class AndroidGlesRenderApi implements RenderApi {
         }
         this.width = width;
         this.height = height;
+        this.ensureHost(width, height);
         GLES30.glLineWidth(Math.max(1.0f, height / 480.0f));
         GLES30.glViewport(0, 0, width, height);
     }
@@ -140,6 +256,14 @@ public final class AndroidGlesRenderApi implements RenderApi {
         requireCreated();
         final int[] framebuffer = new int[1];
         GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, framebuffer, 0);
+        if(this.hostFbo != 0 && framebuffer[0] == this.hostFbo) {
+            if(x == 0 && y == 0 && width == this.windowWidth && height == this.windowHeight) {
+                GLES30.glViewport(0, 0, this.hostWidth, this.hostHeight);
+            } else {
+                GLES30.glViewport(x, y, width, height);
+            }
+            return;
+        }
         if(framebuffer[0] == 0 && x == 0 && y == 0 && width == 640 && height == 480) {
             final float scale = Math.min(this.surfaceWidth / 640.0f, this.surfaceHeight / 480.0f);
             final int viewportWidth = Math.max(1, Math.round(640.0f * scale));
@@ -258,7 +382,11 @@ public final class AndroidGlesRenderApi implements RenderApi {
     @Override
     public void unbindFramebuffer() {
         requireCreated();
-        AndroidGlesFrameBuffer.unbind();
+        if(this.hostFbo != 0) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
+        } else {
+            AndroidGlesFrameBuffer.unbind();
+        }
     }
 
     @Override
@@ -416,6 +544,9 @@ public final class AndroidGlesRenderApi implements RenderApi {
 
     public void destroy() {
         AndroidGlesTextureResource.unbindAll();
+        if(GLES30.glGetString(GLES30.GL_VERSION) != null) this.deleteHost();
+        this.hostFbo = 0;
+        this.hostTexture = 0;
         backfaceCulling = false;
         depthTest = false;
         depthComparator = -1;

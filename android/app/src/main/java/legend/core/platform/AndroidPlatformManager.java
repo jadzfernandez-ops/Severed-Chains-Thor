@@ -132,6 +132,14 @@ public final class AndroidPlatformManager extends PlatformManager {
 
     @Override public Window getLastWindow() { return lastWindow; }
 
+    @Override public boolean hasScreenFillModes() { return true; }
+
+    @Override
+    public void screenFillChanged() {
+        final AndroidWindow window = lastWindow;
+        if (window != null) runOnRenderThread(window::refreshSize);
+    }
+
     /**
      * Called by GLSurfaceView on the thread owning the EGL context.
      *
@@ -161,6 +169,7 @@ public final class AndroidPlatformManager extends PlatformManager {
         // here presents duplicate/stale buffers between 15/20/30 FPS frames.
         // Schedule the next surface callback from the render action itself.
         final AndroidWindow window = lastWindow;
+        if (window != null) window.present();
         return window == null
             ? 16_666_667L
             : Math.max(0L, window.nanosUntilNextRender());
