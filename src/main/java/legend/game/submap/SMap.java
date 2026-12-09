@@ -3066,6 +3066,11 @@ public class SMap extends EngineState<SMap> {
 
   public static boolean enableCollisionDebug;
 
+  /** Read-only access for overlays such as the Android second-screen map */
+  public CollisionGeometry getCollisionGeometry() {
+    return this.collisionGeometry_800cbe08;
+  }
+
   private void renderCollisionDebug(final ScriptState<SubmapObject210> state, final SubmapObject210 sobj) {
     final Model124 model = sobj.model_00;
 

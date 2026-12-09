@@ -5455,6 +5455,17 @@ public class WMap extends EngineState<WMap> {
    * </ol>
    */
   @Method(0x800eb09cL)
+  /** Whether a location is on the current continent and unlocked (as drawn on the map). For overlays such as the Android second-screen map. */
+  public boolean isLocationShown(final int locationIndex) {
+    return this.checkLocationIsValidAndOptionallySetPathStart(locationIndex, 0, null) == 0 &&
+      (this.mapState_800c6798.continent_00 != Continent.ENDINESS_7 || locationIndex == 31 || locationIndex == 78);
+  }
+
+  /** The player's world position. For overlays such as the Android second-screen map. */
+  public Vector3f getPlayerPosition() {
+    return this.modelAndAnimData_800c66a8.coord2_34.coord.transfer;
+  }
+
   private int checkLocationIsValidAndOptionallySetPathStart(final int locationIndex, final int mode, @Nullable final Vector3f dotPos) {
     if(locations_800f0e34[locationIndex].directionalPathIndex_00 == -1) {
       return -1;

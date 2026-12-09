@@ -135,6 +135,11 @@ public final class AndroidPlatformManager extends PlatformManager {
     @Override public boolean hasScreenFillModes() { return true; }
 
     @Override
+    public boolean hasSecondScreen() {
+        return legend.severedchains.android.second.SecondScreen.hasPresentationDisplay(context);
+    }
+
+    @Override
     public void screenFillChanged() {
         final AndroidWindow window = lastWindow;
         if (window != null) runOnRenderThread(window::refreshSize);

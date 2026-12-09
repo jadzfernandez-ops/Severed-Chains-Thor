@@ -1,5 +1,7 @@
 package legend.severedchains.android;
 
+import legend.severedchains.android.second.SecondScreen;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
@@ -37,6 +39,7 @@ public final class MainActivity extends Activity {
     private TextView status;
     private Button select;
     private SeveredChainsSurfaceView surface;
+    private SecondScreen secondScreen;
     private FrameLayout controls;
     private ImageView splash;
 
@@ -212,10 +215,16 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (surface != null) surface.onResume();
         hideSystemUi();
+        if (surface != null) {
+            if (secondScreen == null) secondScreen = new SecondScreen(this, surface::queueEvent);
+            secondScreen.show();
+        }
     }
 
     @Override
     protected void onPause() {
+        // Release the second screen's EGL surface while the GL thread still runs
+        if (secondScreen != null) secondScreen.hide();
         if (surface != null && isFinishing()) surface.shutdownEngine();
         if (surface != null) surface.onPause();
         super.onPause();

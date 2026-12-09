@@ -94,7 +94,13 @@ public final class AndroidWindow extends Window {
 
     /** Copies the engine's picture onto the surface. GL thread, once per surface frame. */
     void present() {
-        this.renderApi.present(screenFill() == ScreenFill.STRETCH);
+        final boolean stretch = screenFill() == ScreenFill.STRETCH;
+        final legend.severedchains.android.second.SecondScreen second = legend.severedchains.android.second.SecondScreen.get();
+        if(second != null) {
+            second.onGlFrame(this.renderApi, stretch);
+        } else {
+            this.renderApi.present(stretch);
+        }
     }
     @Override public boolean hasFocus() { return surface.hasWindowFocus(); }
     @Override public InputClass getInputClass() { return InputClass.GAMEPAD; }

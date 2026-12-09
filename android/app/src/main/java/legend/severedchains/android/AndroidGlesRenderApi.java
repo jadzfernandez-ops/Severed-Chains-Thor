@@ -70,6 +70,10 @@ public final class AndroidGlesRenderApi implements RenderApi {
     private int hostHeight;
     private int windowWidth = 640;
     private int windowHeight = 480;
+    // Last game picture before a menu moved to the second screen; shown on the main screen meanwhile
+    private int frozenFbo;
+    private int frozenTexture;
+    private boolean frozenValid;
 
     /** Size the engine believes its window has; its final-quad viewport (0, 0, w, h) maps to the whole host. */
     public void setWindowSize(final int width, final int height) {
@@ -110,12 +114,29 @@ public final class AndroidGlesRenderApi implements RenderApi {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
         this.hostWidth = width;
         this.hostHeight = height;
+
+        GLES30.glGenTextures(1, ids, 0);
+        this.frozenTexture = ids[0];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, this.frozenTexture);
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, height);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0);
+        AndroidGlesTextureResource.unbindAll();
+        GLES30.glGenFramebuffers(1, ids, 0);
+        this.frozenFbo = ids[0];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.frozenFbo);
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, this.frozenTexture, 0);
+        this.frozenValid = false;
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, wasHost || previous[0] == 0 ? this.hostFbo : previous[0]);
     }
 
     private void deleteHost() {
         if(this.hostFbo != 0) GLES30.glDeleteFramebuffers(1, new int[] {this.hostFbo}, 0);
         if(this.hostTexture != 0) GLES30.glDeleteTextures(1, new int[] {this.hostTexture}, 0);
+        if(this.frozenFbo != 0) GLES30.glDeleteFramebuffers(1, new int[] {this.frozenFbo}, 0);
+        if(this.frozenTexture != 0) GLES30.glDeleteTextures(1, new int[] {this.frozenTexture}, 0);
+        this.frozenFbo = 0;
+        this.frozenTexture = 0;
+        this.frozenValid = false;
         this.hostFbo = 0;
         this.hostTexture = 0;
         this.hostWidth = 0;
@@ -128,9 +149,81 @@ public final class AndroidGlesRenderApi implements RenderApi {
      * aspect ratio is kept with black bars.
      */
     public void present(final boolean stretch) {
+        this.present(stretch, false);
+    }
+
+    public boolean hasFrozenPicture() {
+        return this.frozenValid;
+    }
+
+    /** Keeps the current host picture as the main screen's picture for while a menu is on the second screen. GL thread. */
+    public void copyHostToFrozen() {
+        if(!this.created || this.hostFbo == 0 || this.frozenFbo == 0) {
+            return;
+        }
+        final boolean scissor = GLES30.glIsEnabled(GLES30.GL_SCISSOR_TEST);
+        if(scissor) GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, this.hostFbo);
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, this.frozenFbo);
+        GLES30.glBlitFramebuffer(0, 0, this.hostWidth, this.hostHeight, 0, 0, this.hostWidth, this.hostHeight, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
+        if(scissor) GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+        this.frozenValid = true;
+    }
+
+    /**
+     * Draws the host picture on another EGL window surface (second display), cropped to the centre {@code cropAspect}
+     * part (the 2D menu area) and fitted with black bars. GL thread; restores the current surfaces afterwards.
+     */
+    public void presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect) {
+        if(!this.created || this.hostFbo == 0 || target == null || width <= 0 || height <= 0) {
+            return;
+        }
+        final android.opengl.EGLDisplay display = EGL14.eglGetCurrentDisplay();
+        final android.opengl.EGLContext context = EGL14.eglGetCurrentContext();
+        final android.opengl.EGLSurface draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
+        final android.opengl.EGLSurface read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
+        if(!EGL14.eglMakeCurrent(display, target, target, context)) {
+            return;
+        }
+
+        int sx0 = 0;
+        int sw = this.hostWidth;
+        if(cropAspect > 0.0f) {
+            sw = Math.min(this.hostWidth, Math.round(this.hostHeight * cropAspect));
+            sx0 = (this.hostWidth - sw) / 2;
+        }
+        final float scale = Math.min((float)width / sw, (float)height / this.hostHeight);
+        final int dw = Math.round(sw * scale);
+        final int dh = Math.round(this.hostHeight * scale);
+        final int dx = (width - dw) / 2;
+        final int dy = (height - dh) / 2;
+
+        final float[] clear = new float[4];
+        GLES30.glGetFloatv(GLES30.GL_COLOR_CLEAR_VALUE, clear, 0);
+        final boolean scissor = GLES30.glIsEnabled(GLES30.GL_SCISSOR_TEST);
+        if(scissor) GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+        GLES30.glColorMask(true, true, true, true);
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, this.hostFbo);
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, width, height);
+        GLES30.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        GLES30.glBlitFramebuffer(sx0, 0, sx0 + sw, this.hostHeight, dx, dy, dx + dw, dy + dh, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_LINEAR);
+        EGL14.eglSwapBuffers(display, target);
+
+        EGL14.eglMakeCurrent(display, draw, read, context);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, this.hostFbo);
+        GLES30.glClearColor(clear[0], clear[1], clear[2], clear[3]);
+        if(scissor) GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+    }
+
+    /** {@code fromFrozen}: show the kept game picture instead of the current one (menu is on the second screen) */
+    public void present(final boolean stretch, final boolean fromFrozen) {
         if(!this.created || this.hostFbo == 0) {
             return;
         }
+        final int sourceFbo = fromFrozen && this.frozenValid ? this.frozenFbo : this.hostFbo;
         final int[] size = new int[2];
         final android.opengl.EGLDisplay display = EGL14.eglGetCurrentDisplay();
         final android.opengl.EGLSurface draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
@@ -160,7 +253,7 @@ public final class AndroidGlesRenderApi implements RenderApi {
         if(scissor) GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
         GLES30.glColorMask(true, true, true, true);
 
-        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, this.hostFbo);
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sourceFbo);
         GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
         GLES30.glViewport(0, 0, sw, sh);
         if(dx != 0 || dy != 0 || dw != sw || dh != sh) {

@@ -163,6 +163,9 @@ public abstract class PlatformManager {
   /** Whether the screen fill setting applies (fixed-size screens such as Android) */
   public boolean hasScreenFillModes() { return false; }
 
+  /** Whether a second display is available (second screen settings are shown) */
+  public boolean hasSecondScreen() { return false; }
+
   /** Called when the screen fill setting changes */
   public void screenFillChanged() { }
 

@@ -1,0 +1,295 @@
+package legend.severedchains.android.second;
+
+import android.app.Activity;
+import android.app.Presentation;
+import android.content.Context;
+import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import legend.core.platform.MapMarkers;
+import legend.core.platform.SecondScreenMode;
+import legend.game.inventory.WhichMenu;
+import legend.game.modding.coremod.CoreMod;
+import legend.game.submap.SMap;
+import legend.game.wmap.WMap;
+import legend.severedchains.android.AndroidGlesRenderApi;
+
+import static legend.core.GameEngine.CONFIG;
+import static legend.core.GameEngine.RENDERER;
+import static legend.game.EngineStates.currentEngineState_8004dd04;
+import static legend.game.Menus.whichMenu_800bdc38;
+
+/**
+ * Second display (AYN Thor lower screen): a map while exploring, and the field / world map menus ("move" design: while
+ * a menu runs, the main screen keeps the last game picture and the menu is drawn on the lower screen).
+ *
+ * <p>The UI side (Presentation, map view, menu SurfaceView) runs on the main thread; {@link #onGlFrame} runs on the
+ * GL thread once per surface frame and owns the EGL window surface for the menu.
+ */
+public final class SecondScreen {
+    private static final String TAG = "SecondScreen";
+    private static final int MAP_SAMPLE_INTERVAL = 6;
+
+    private static volatile SecondScreen instance;
+
+    public static SecondScreen get() {
+        return instance;
+    }
+
+    private final Activity activity;
+    private final Consumer<Runnable> glQueue;
+    private Presentation presentation;
+    private MapView mapView;
+    private SurfaceView menuView;
+
+    // UI -> GL
+    private volatile Surface menuSurface;
+    private volatile int menuWidth;
+    private volatile int menuHeight;
+    private volatile boolean showing;
+
+    // GL thread state
+    private final MapSampler sampler = new MapSampler();
+    private Surface eglSourceSurface;
+    private EGLSurface eglSurface;
+    private boolean menuActive;
+    private int frameCounter;
+    private boolean lastMenuShownOnUi;
+
+    public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
+        this.activity = activity;
+        this.glQueue = glQueue;
+        instance = this;
+    }
+
+    /** Whether the device has a display for a Presentation (other than the main one) */
+    public static boolean hasPresentationDisplay(final Context context) {
+        final DisplayManager dm = context.getSystemService(DisplayManager.class);
+        return dm != null && dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
+    }
+
+    // ---------------------------------------------------------------- UI thread
+
+    public void show() {
+        if(this.presentation != null) {
+            return;
+        }
+        final DisplayManager dm = this.activity.getSystemService(DisplayManager.class);
+        final Display[] displays = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if(displays.length == 0) {
+            return;
+        }
+
+        final Presentation p = new Presentation(this.activity, displays[0]) {
+            @Override
+            protected void onCreate(final Bundle savedInstanceState) {
+                super.onCreate(savedInstanceState);
+                // Never take key focus from the game window: the gamepad must keep driving the game
+                this.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                final FrameLayout root = new FrameLayout(this.getContext());
+                SecondScreen.this.menuView = new SurfaceView(this.getContext());
+                SecondScreen.this.menuView.getHolder().setFormat(PixelFormat.RGBA_8888);
+                SecondScreen.this.menuView.getHolder().addCallback(SecondScreen.this.menuCallback);
+                SecondScreen.this.mapView = new MapView(this.getContext());
+                root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                root.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                this.setContentView(root);
+            }
+        };
+        try {
+            p.show();
+            this.presentation = p;
+            this.showing = true;
+            this.lastMenuShownOnUi = false;
+        } catch(final RuntimeException e) {
+            Log.w(TAG, "Cannot show second screen", e);
+        }
+    }
+
+    public void hide() {
+        if(this.presentation == null) {
+            return;
+        }
+        this.showing = false;
+        this.presentation.dismiss(); // surfaceDestroyed releases the EGL surface on the GL thread first
+        this.presentation = null;
+        this.mapView = null;
+        this.menuView = null;
+    }
+
+    private final SurfaceHolder.Callback menuCallback = new SurfaceHolder.Callback() {
+        @Override
+        public void surfaceCreated(final SurfaceHolder holder) { }
+
+        @Override
+        public void surfaceChanged(final SurfaceHolder holder, final int format, final int width, final int height) {
+            SecondScreen.this.menuWidth = width;
+            SecondScreen.this.menuHeight = height;
+            SecondScreen.this.menuSurface = holder.getSurface();
+        }
+
+        @Override
+        public void surfaceDestroyed(final SurfaceHolder holder) {
+            SecondScreen.this.menuSurface = null;
+            // The GL thread must stop using the surface before this returns
+            final CountDownLatch done = new CountDownLatch(1);
+            SecondScreen.this.glQueue.accept(() -> {
+                SecondScreen.this.releaseEglSurface();
+                done.countDown();
+            });
+            try {
+                if(!done.await(1, TimeUnit.SECONDS)) {
+                    Log.w(TAG, "GL thread did not release the menu surface in time");
+                }
+            } catch(final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    };
+
+    private void postMap(final MapSnapshot snapshot) {
+        this.activity.runOnUiThread(() -> {
+            if(this.mapView != null) {
+                this.mapView.show(snapshot);
+            }
+        });
+    }
+
+    private void postMenuShown(final boolean shown) {
+        this.activity.runOnUiThread(() -> {
+            if(this.mapView != null) {
+                // The menu SurfaceView sits behind the map view
+                this.mapView.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- GL thread
+
+    private static SecondScreenMode mode() {
+        try {
+            final SecondScreenMode mode = CONFIG.getConfig(CoreMod.SECOND_SCREEN_CONFIG.get());
+            return mode != null ? mode : SecondScreenMode.MAP_AND_MENUS;
+        } catch(final RuntimeException e) {
+            return SecondScreenMode.MAP_AND_MENUS;
+        }
+    }
+
+    private static MapMarkers markers() {
+        try {
+            final MapMarkers markers = CONFIG.getConfig(CoreMod.MAP_MARKERS_CONFIG.get());
+            return markers != null ? markers : MapMarkers.EVERYTHING;
+        } catch(final RuntimeException e) {
+            return MapMarkers.EVERYTHING;
+        }
+    }
+
+    /** A menu opened from the field or the world map (not battle or title menus) */
+    private static boolean fieldMenuOpen() {
+        return (currentEngineState_8004dd04 instanceof SMap || currentEngineState_8004dd04 instanceof WMap) && whichMenu_800bdc38 != WhichMenu.NONE_0;
+    }
+
+    /**
+     * Presents the engine's picture on both screens. Called on the GL thread once per surface frame, instead of a plain
+     * {@link AndroidGlesRenderApi#present}.
+     */
+    public void onGlFrame(final AndroidGlesRenderApi api, final boolean stretch) {
+        final SecondScreenMode mode = this.showing ? mode() : SecondScreenMode.OFF;
+        this.updateEglSurface();
+
+        final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && fieldMenuOpen() && api.hasFrozenPicture();
+        if(menu) {
+            api.present(stretch, true);
+            final float aspect = (float)RENDERER.getNativeWidth() / RENDERER.getNativeHeight();
+            api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect);
+        } else {
+            api.present(stretch, false);
+            api.copyHostToFrozen();
+        }
+
+        if(menu != this.menuActive || menu != this.lastMenuShownOnUi) {
+            this.menuActive = menu;
+            this.lastMenuShownOnUi = menu;
+            this.postMenuShown(menu);
+        }
+
+        if(mode != SecondScreenMode.OFF && !menu && ++this.frameCounter >= MAP_SAMPLE_INTERVAL) {
+            this.frameCounter = 0;
+            MapSnapshot snapshot;
+            try {
+                snapshot = this.sampler.sample(markers());
+            } catch(final RuntimeException e) {
+                Log.w(TAG, "Map sampling failed", e);
+                snapshot = MapSnapshot.EMPTY;
+            }
+            this.postMap(snapshot);
+        } else if(mode == SecondScreenMode.OFF && this.frameCounter != -1) {
+            this.frameCounter = -1;
+            this.postMap(MapSnapshot.EMPTY);
+        }
+    }
+
+    private void updateEglSurface() {
+        final Surface surface = this.menuSurface;
+        if(surface == this.eglSourceSurface) {
+            return;
+        }
+        this.releaseEglSurface();
+        if(surface == null || !surface.isValid()) {
+            return;
+        }
+
+        final EGLDisplay display = EGL14.eglGetCurrentDisplay();
+        final EGLContext context = EGL14.eglGetCurrentContext();
+        final EGLSurface draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
+        final EGLSurface read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
+        final int[] value = new int[1];
+        EGL14.eglQueryContext(display, context, EGL14.EGL_CONFIG_ID, value, 0);
+        final EGLConfig[] configs = new EGLConfig[1];
+        final int[] count = new int[1];
+        if(!EGL14.eglChooseConfig(display, new int[] {EGL14.EGL_CONFIG_ID, value[0], EGL14.EGL_NONE}, 0, configs, 0, 1, count, 0) || count[0] == 0) {
+            Log.w(TAG, "No EGL config for the menu surface");
+            this.eglSourceSurface = surface;
+            return;
+        }
+        final EGLSurface created = EGL14.eglCreateWindowSurface(display, configs[0], surface, new int[] {EGL14.EGL_NONE}, 0);
+        this.eglSourceSurface = surface;
+        if(created == null || created == EGL14.EGL_NO_SURFACE) {
+            Log.w(TAG, "eglCreateWindowSurface failed: 0x" + Integer.toHexString(EGL14.eglGetError()));
+            return;
+        }
+        // Don't let the second display's vsync hold up the main one
+        if(EGL14.eglMakeCurrent(display, created, created, context)) {
+            EGL14.eglSwapInterval(display, 0);
+        }
+        EGL14.eglMakeCurrent(display, draw, read, context);
+        this.eglSurface = created;
+    }
+
+    private void releaseEglSurface() {
+        if(this.eglSurface != null) {
+            EGL14.eglDestroySurface(EGL14.eglGetCurrentDisplay(), this.eglSurface);
+            this.eglSurface = null;
+        }
+        this.eglSourceSurface = null;
+        this.menuActive = false;
+    }
+}
