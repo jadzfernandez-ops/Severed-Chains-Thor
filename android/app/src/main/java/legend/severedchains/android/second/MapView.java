@@ -143,6 +143,9 @@ final class MapView extends View {
         }
 
         for(int i = 0; i < s.markerTypes.length; i++) {
+            if(Float.isNaN(s.markers[i * 2])) {
+                continue; // no position on the map (listed in the legend)
+            }
             final float x = ox + s.markers[i * 2] * scale;
             final float y = oy + s.markers[i * 2 + 1] * scale;
             if(s.markerTypes[i] == MapSnapshot.MARKER_CHEST) {

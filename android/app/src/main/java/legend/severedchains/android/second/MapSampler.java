@@ -40,9 +40,11 @@ import static legend.game.wmap.WmapStatics.places_800f0234;
  * <p>Pickup markers come from the submap's own scripts, as found in the retail data:
  * <ul>
  *   <li>Chest: a submap object whose script calls {@code scriptGiveChestContents} (function 864) and then sets its
- *   opened bit with {@code scriptSetFlag var[127], bit, 1} (var 127 = {@code chestFlags_1c4}).</li>
- *   <li>Stardust: the player script's examine-spot table (rows x, y, z, radius, flag, text; ends with text -1). The
- *   script treats rows with flag 451..500 as Stardust and marks them found in {@code scriptFlags2_bc}.</li>
+ *   opened bit with {@code scriptSetFlag var[127], bit, 1} (var 127 = {@code chestFlags_1c4}); item and bit may be
+ *   fixed or held in stor[] variables set by constant moves. All four discs: 415 of 431 give-chest calls in map objects
+ *   (the rest are story items).</li>
+ *   <li>Stardust: examine-spot tables of the scripts that count Stardust (rows x, y, z, radius, flag, text). Rows
+ *   with flag 451..500 are Stardust, found once {@code scriptFlags2_bc} has the flag. 46 of 50 (4 come from events).</li>
  * </ul>
  */
 final class MapSampler {
@@ -50,15 +52,14 @@ final class MapSampler {
     private static final int OP_SET_FLAG = 0x00090338;     // call 9, 3 params
     private static final int PARAM_VAR127 = 0x0500007f;     // var[127]
     private static final int PARAM_VAR19 = 0x05000013;      // var[19] = Stardust count
-    private static final int OP_JMP_CMP_GT = (4 << 16) | (3 << 8) | 65;
     private static final int STARDUST_FLAG_MIN = 0x1c3;
     private static final int STARDUST_FLAG_MAX = 0x1f4;
 
     private static final String TAG = "SecondScreenMap";
-    private static final int OP_GIVE_CHEST_ITEM_INLINE = 0x01000000;
 
     private record Chest(int objectIndex, int flag, String contents) { }
-    private record Stardust(float x, float y, float z, int flag) { }
+    private record Stardust(float x, float y, float z, int flag, boolean anywhere) { }
+    private static final int WHOLE_MAP_RADIUS = 1000;
 
     // Field cache, per loaded submap and camera
     private Submap cachedSubmap;
@@ -225,9 +226,10 @@ final class MapSampler {
                     if(gameState_800babc8.scriptFlags2_bc.get(star.flag)) {
                         continue;
                     }
-                    markerXY[count * 2] = this.mapX(star.x, star.z);
-                    markerXY[count * 2 + 1] = this.mapY(star.x, star.z);
-                    markerLabels[count] = "Stardust";
+                    // A whole-map examine spot has no real position: legend only
+                    markerXY[count * 2] = star.anywhere ? Float.NaN : this.mapX(star.x, star.z);
+                    markerXY[count * 2 + 1] = star.anywhere ? Float.NaN : this.mapY(star.x, star.z);
+                    markerLabels[count] = star.anywhere ? "Stardust (search this map)" : "Stardust";
                     markerTypes[count++] = MapSnapshot.MARKER_STARDUST;
                 }
             }
@@ -244,6 +246,9 @@ final class MapSampler {
         float maxX = b[2];
         float maxY = b[3];
         for(int i = 0; i < count; i++) {
+            if(Float.isNaN(markers[i * 2])) {
+                continue;
+            }
             minX = Math.min(minX, markers[i * 2]);
             maxX = Math.max(maxX, markers[i * 2]);
             minY = Math.min(minY, markers[i * 2 + 1]);
@@ -315,16 +320,16 @@ final class MapSampler {
 
     private void scanScripts(final Submap submap) {
         final List<Chest> foundChests = new ArrayList<>();
-        final List<Stardust> foundStardust = new ArrayList<>();
+        final java.util.Map<Integer, Stardust> foundStardust = new java.util.LinkedHashMap<>();
         for(int i = 0; i < submap.objects.size(); i++) {
             final SubmapObject object = submap.objects.get(i);
             if(object.script == null) {
                 continue;
             }
             final int[] words = words(object.script);
-            final int flag = chestFlag(words);
-            if(flag >= 0) {
-                foundChests.add(new Chest(i, flag, contentsName(chestItem(words))));
+            final int[] chest = chestInfo(words);
+            if(chest != null) {
+                foundChests.add(new Chest(i, chest[1], contentsName(chest[0])));
             }
             readStardustTable(words, foundStardust);
         }
@@ -332,7 +337,7 @@ final class MapSampler {
             readStardustTable(words(submap.script), foundStardust);
         }
         this.chests = foundChests;
-        this.stardust = foundStardust;
+        this.stardust = List.copyOf(foundStardust.values());
 
         // One line per map: lets a device log explain a missing marker
         final StringBuilder log = new StringBuilder("Map markers: ").append(foundChests.size()).append(" chest(s)");
@@ -341,27 +346,10 @@ final class MapSampler {
                 .append(", ").append(chest.contents).append(']');
         }
         log.append(", ").append(foundStardust.size()).append(" Stardust");
-        for(final Stardust star : foundStardust) {
+        for(final Stardust star : foundStardust.values()) {
             log.append(" [flag ").append(star.flag).append(gameState_800babc8.scriptFlags2_bc.get(star.flag) ? " found" : " open").append(']');
         }
         Log.i(TAG, log.toString());
-    }
-
-    /** The item ID given right after the give-chest call: immediate, or inline in the next word */
-    private static int chestItem(final int[] words) {
-        for(int i = 0; i < words.length - 2; i++) {
-            if(words[i] == OP_GIVE_CHEST) {
-                final int param = words[i + 1];
-                if(param >>> 24 == 0) {
-                    return param & 0xffffff;
-                }
-                if((param & 0xff000000) == OP_GIVE_CHEST_ITEM_INLINE) {
-                    return words[i + 2];
-                }
-                return -1;
-            }
-        }
-        return -1;
     }
 
     /** Name of what scriptGiveChestContents gives for this ID */
@@ -407,29 +395,68 @@ final class MapSampler {
         return words;
     }
 
-    private static int immediate(final int param) {
-        return param >>> 24 == 0 ? param & 0xffffff : -1;
+    private static final int OP_MOV = 0x208;
+
+    /**
+     * Value of a script parameter where it is fixed: immediate, inline word, or a {@code stor[N]} the script filled with
+     * a constant {@code mov} earlier (shared chest scripts keep item and flag in stor[21] / stor[20]). -1 if unknown.
+     */
+    private static int resolve(final int[] words, final int op, final int param) {
+        if(param >= words.length) {
+            return -1;
+        }
+        final int value = words[param];
+        switch(value >>> 24) {
+            case 0:
+                return value & 0xffffff;
+            case 1:
+                return param + 1 < words.length ? words[param + 1] : -1;
+            case 2:
+                for(int m = op - 1; m >= 0 && m > op - 400; m--) {
+                    if(words[m] != OP_MOV || m + 3 >= words.length) {
+                        continue;
+                    }
+                    if(words[m + 1] >>> 24 == 0 && words[m + 2] == value) {
+                        return words[m + 1] & 0xffffff;
+                    }
+                    if(words[m + 1] == 0x01000000 && words[m + 3] == value) {
+                        return words[m + 2];
+                    }
+                }
+                return -1;
+            default:
+                return -1;
+        }
     }
 
-    /** The chest-opened bit set right after giving the chest contents, or -1 if this is no treasure chest */
-    private static int chestFlag(final int[] words) {
-        for(int i = 0; i < words.length; i++) {
+    /** Item and chest-opened bit of a treasure chest script ({item, flag}), or null if this is no treasure chest */
+    private static int[] chestInfo(final int[] words) {
+        for(int i = 0; i < words.length - 1; i++) {
             if(words[i] != OP_GIVE_CHEST) {
                 continue;
             }
-            for(int j = i; j < Math.min(i + 24, words.length - 2); j++) {
+            final int item = resolve(words, i, i + 1);
+            for(int j = i; j < Math.min(i + 64, words.length - 2); j++) {
                 if(words[j] == OP_SET_FLAG && words[j + 1] == PARAM_VAR127) {
-                    final int flag = immediate(words[j + 2]);
-                    if(flag >= 0) {
-                        return flag;
+                    final int flag = resolve(words, j, j + 2);
+                    if(flag >= 0 && item >= 0) {
+                        return new int[] {item, flag};
                     }
+                    break;
                 }
             }
         }
-        return -1;
+        return null;
     }
 
-    private static void readStardustTable(final int[] words, final List<Stardust> out) {
+    /**
+     * Examine-spot tables of a script that counts Stardust. Retail maps read these tables in several ways (straight
+     * into a compare, or through a temporary), so every INLINE_2 table the script points at is tried, and kept only if
+     * its rows look like examine spots: x, y, z, radius, flag (or -1), text; the table ends with -1 in the first or last
+     * column. Rows with a Stardust flag become markers; a whole-map radius means "somewhere on this map".
+     * Checked on all four discs: 46 of the 50 Stardust (the other 4 are given by events).
+     */
+    private static void readStardustTable(final int[] words, final java.util.Map<Integer, Stardust> out) {
         boolean usesStardust = false;
         for(final int word : words) {
             if(word == PARAM_VAR19) {
@@ -441,31 +468,52 @@ final class MapSampler {
             return;
         }
 
-        for(int i = 0; i < words.length - 3; i++) {
-            if(words[i] != OP_JMP_CMP_GT) {
+        final java.util.Set<Integer> bases = new java.util.TreeSet<>();
+        for(int k = 0; k < words.length; k++) {
+            if(words[k] >>> 24 != 0xa) {
                 continue;
             }
-            final int tableParam;
-            if(words[i + 1] == STARDUST_FLAG_MIN) {
-                tableParam = words[i + 2];
-            } else if(words[i + 1] >>> 24 == 1 && words[i + 2] == STARDUST_FLAG_MIN) {
-                tableParam = words[i + 3];
-            } else {
-                continue;
+            final int offset = (short)words[k];
+            for(int j = 1; j <= 3; j++) {
+                final int op = k - j;
+                if(op < 0) {
+                    continue;
+                }
+                final int opWord = words[op];
+                final int paramCount = opWord >>> 8 & 0xff;
+                // An op word: small opcode, a sane parameter count, and this parameter inside it
+                if((opWord & 0xff) >= 0x80 || paramCount < 1 || paramCount > 10 || j > paramCount + 1) {
+                    continue;
+                }
+                bases.add(op + offset);
             }
-            if(tableParam >>> 24 != 0xa) {
-                continue;
-            }
+        }
 
-            // INLINE_2: op start + signed 16-bit word offset (+ a storage index the loop advances by 6 per row)
-            int row = i + (short)tableParam;
-            for(int n = 0; n < 200 && row >= 0 && row + 6 <= words.length && words[row + 5] != -1; n++, row += 6) {
+        for(final int base : bases) {
+            final List<Stardust> rows = new ArrayList<>();
+            boolean valid = false;
+            for(int row = base, n = 0; row >= 0 && row + 6 <= words.length && n < 200; row += 6, n++) {
+                if(words[row] == -1 || words[row + 5] == -1) {
+                    valid = n > 0;
+                    break;
+                }
+                final int x = words[row];
+                final int y = words[row + 1];
+                final int z = words[row + 2];
+                final int radius = words[row + 3];
                 final int flag = words[row + 4];
+                if(Math.abs(x) >= 20000 || Math.abs(y) >= 20000 || Math.abs(z) >= 20000 || radius < 0 || radius > 20000 || flag < -1 || flag >= 0x10000) {
+                    break;
+                }
                 if(flag >= STARDUST_FLAG_MIN && flag <= STARDUST_FLAG_MAX) {
-                    out.add(new Stardust(words[row], words[row + 1], words[row + 2], flag));
+                    rows.add(new Stardust(x, y, z, flag, radius >= WHOLE_MAP_RADIUS));
                 }
             }
-            return;
+            if(valid) {
+                for(final Stardust star : rows) {
+                    out.putIfAbsent(star.flag, star);
+                }
+            }
         }
     }
 
