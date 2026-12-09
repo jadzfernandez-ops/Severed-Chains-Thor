@@ -415,6 +415,8 @@ public class MainMenuScreen extends MenuScreen {
     switch(this.loadingStage) {
       case 0 -> {
         this.refreshCharacterCards();
+        // Upstream fades the menu in here; the field faded to black before opening it
+        startFadeEffect(2, 10);
         this.loadingStage++;
       }
 
