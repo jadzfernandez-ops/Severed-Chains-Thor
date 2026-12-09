@@ -1872,12 +1872,38 @@ public class RetailSubmap extends Submap {
     if(area <= 0) {
       return false;
     }
-    for(final int exit : this.exitCutsOf(cut)) {
+    for(final int exit : extraExitCuts) {
       if(exit >= 2 && exit != cut && areaOfCut(exit) == area) { // cuts 0 and 1 = world map (SMap.mapTransition)
         return true;
       }
     }
-    for(final int exit : extraExitCuts) {
+    return this.areaConfirmedCache.computeIfAbsent(cut, this::isAreaConfirmedStatic);
+  }
+
+  private final java.util.Map<Integer, Boolean> areaConfirmedCache = new java.util.HashMap<>();
+
+  /** Confirmed by its own exits, or by an exit into it from a cut of the same area that is itself confirmed by its exits */
+  private boolean isAreaConfirmedStatic(final int cut) {
+    if(this.hasSameAreaExit(cut)) {
+      return true;
+    }
+    final int area = areaOfCut(cut);
+    for(int other = 2; other < this.newRoot.submapCutInfo_0000.length; other++) {
+      if(other == cut || areaOfCut(other) != area) {
+        continue;
+      }
+      for(final int exit : this.exitCutsOf(other)) {
+        if(exit == cut && this.hasSameAreaExit(other)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private boolean hasSameAreaExit(final int cut) {
+    final int area = areaOfCut(cut);
+    for(final int exit : this.exitCutsOf(cut)) {
       if(exit >= 2 && exit != cut && areaOfCut(exit) == area) { // cuts 0 and 1 = world map (SMap.mapTransition)
         return true;
       }
