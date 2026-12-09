@@ -57,8 +57,21 @@ public final class GameDataStore {
         return GameDataInspector.hasCompleteDiscSet(listedFiles());
     }
 
+    /** Copy progress for the import screen */
+    public interface Progress {
+        void update(String fileName, int fileNumber, int fileCount, long copied, long total);
+    }
+
+    /** Names of selected files that are not one of the four discs (removed again after copying) */
+    public final List<String> rejected = new ArrayList<>();
+
     public List<File> importDocuments(final Intent result) throws IOException {
+        return this.importDocuments(result, null);
+    }
+
+    public List<File> importDocuments(final Intent result, final Progress progress) throws IOException {
         final List<File> imported = new ArrayList<>();
+        this.rejected.clear();
         final File directory = paths.isos();
         if (!directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("Unable to create Android isos directory");
@@ -73,9 +86,28 @@ public final class GameDataStore {
             sources.add(result.getData());
         }
 
-        for (final Uri source : sources) {
-            final File destination = new File(directory, safeName(source));
-            copy(source, destination);
+        for (int n = 0; n < sources.size(); n++) {
+            final Uri source = sources.get(n);
+            final String name = safeName(source);
+            final File destination = new File(directory, name);
+            final int fileNumber = n + 1;
+            final long total = sizeOf(source);
+            copy(source, destination, copied -> {
+                if (progress != null) progress.update(name, fileNumber, sources.size(), copied, total);
+            });
+
+            // Keep one image per disc: a newly added disc replaces an older copy of the same disc
+            final String id = GameDataInspector.identify(destination);
+            if (id == null) {
+                Files.deleteIfExists(destination.toPath());
+                this.rejected.add(name);
+                continue;
+            }
+            for (final File other : listedFiles()) {
+                if (!other.equals(destination) && id.equals(GameDataInspector.identify(other))) {
+                    Files.deleteIfExists(other.toPath());
+                }
+            }
             imported.add(destination);
         }
 
@@ -90,6 +122,7 @@ public final class GameDataStore {
             }
         }
         for (final File file : imported) allFiles.add(file.getName());
+        allFiles.removeIf(fileName -> !new File(directory, fileName).isFile());
         writeManifest(manifest, allFiles);
         return imported;
     }
@@ -147,7 +180,14 @@ public final class GameDataStore {
         replaceAtomically(temporary, manifest);
     }
 
-    private void copy(final Uri source, final File destination) throws IOException {
+    private long sizeOf(final Uri source) {
+        try (Cursor cursor = context.getContentResolver().query(source, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getLong(0);
+        } catch (Exception ignored) { }
+        return -1L;
+    }
+
+    private void copy(final Uri source, final File destination, final java.util.function.LongConsumer onProgress) throws IOException {
         final File temporary = new File(destination.getParentFile(), destination.getName() + ".part");
         Files.deleteIfExists(temporary.toPath());
         long copied = 0;
@@ -161,6 +201,7 @@ public final class GameDataStore {
                 if (count > 0) {
                     output.write(buffer, 0, count);
                     copied += count;
+                    onProgress.accept(copied);
                 }
             }
         }
