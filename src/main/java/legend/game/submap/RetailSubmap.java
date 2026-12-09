@@ -1911,6 +1911,15 @@ public class RetailSubmap extends Submap {
     return false;
   }
 
+  /** One more than the highest area number in the cut-to-area table */
+  public static int areaCount() {
+    int max = 0;
+    for(final int area : cutToSubmap_800d610c) {
+      max = Math.max(max, area);
+    }
+    return max + 1;
+  }
+
   public static int cutCount() {
     return cutToSubmap_800d610c.length;
   }

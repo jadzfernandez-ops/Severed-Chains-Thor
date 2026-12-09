@@ -1,8 +1,8 @@
 package legend.severedchains.android.second;
 
 import android.util.Log;
-import legend.core.memory.types.IntRef;
 import legend.game.submap.RetailSubmap;
+import legend.game.submap.SubmapCutInfo;
 import legend.game.types.NewRootStruct;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import static legend.game.DrgnFiles.drgnBinIndex_800bc058;
+import static legend.game.SItem.submapNames_8011c108;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 
 /**
@@ -26,7 +26,11 @@ import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 final class AreaTreasure {
     private static final String TAG = "SecondScreenMap";
 
-    record Area(int[] chestFlags, int[] stardustFlags) { }
+    /** Chest and Stardust flags of an area, and the disc (1-4) its first map comes from */
+    record Area(int[] chestFlags, int[] stardustFlags, int disc) { }
+
+    /** One line of the collection checklist */
+    record Row(int disc, String name, int chestsOpened, int chests, int stardustFound, int stardust) { }
 
     private static final Map<Integer, Area> AREAS = new ConcurrentHashMap<>();
     private static final Map<Integer, Boolean> QUEUED = new ConcurrentHashMap<>();
@@ -38,7 +42,6 @@ final class AreaTreasure {
     });
 
     private static volatile NewRootStruct newRoot;
-    private static int scannedDisc = -1;
 
     private AreaTreasure() { }
 
@@ -47,38 +50,84 @@ final class AreaTreasure {
         if(area <= 0) {
             return null;
         }
-        final int disc = drgnBinIndex_800bc058;
-        if(disc != scannedDisc) {
-            // Maps are read from the current disc, like the game does: start over after a disc change
-            scannedDisc = disc;
-            AREAS.clear();
-            QUEUED.clear();
-        }
-
-        final Area found = AREAS.get(area);
+        final Area found = request(area);
         if(found == null) {
-            if(QUEUED.putIfAbsent(area, Boolean.TRUE) == null) {
-                WORKER.execute(() -> scan(area, disc));
-            }
             return null;
         }
-
-        int chests = 0;
-        for(final int flag : found.chestFlags) {
-            if(!MapSampler.isChestOpened(flag)) {
-                chests++;
-            }
-        }
-        int stardust = 0;
-        for(final int flag : found.stardustFlags) {
-            if(!gameState_800babc8.scriptFlags2_bc.get(flag)) {
-                stardust++;
-            }
-        }
-        return new int[] {chests, stardust};
+        return new int[] {found.chestFlags.length - openedChests(found), found.stardustFlags.length - foundStardust(found)};
     }
 
-    private static void scan(final int area, final int disc) {
+    /** Every area with something to collect, ordered by disc and name; areas still being scanned are left out */
+    static List<Row> checklist(final int[] progress) {
+        final int count = Math.min(RetailSubmap.areaCount(), submapNames_8011c108.length);
+        final Map<String, int[]> rows = new LinkedHashMap<>();
+        int done = 0;
+        int total = 0;
+        for(int area = 1; area < count; area++) {
+            if(submapNames_8011c108[area] == null || submapNames_8011c108[area].isEmpty()) {
+                continue;
+            }
+            total++;
+            final Area found = request(area);
+            if(found == null) {
+                continue;
+            }
+            done++;
+            if(found.chestFlags.length == 0 && found.stardustFlags.length == 0) {
+                continue;
+            }
+            // Some names are used by several areas (two "Forest"s): one line per disc and name
+            final int[] row = rows.computeIfAbsent(found.disc + "\u0000" + submapNames_8011c108[area], k -> new int[5]);
+            row[0] = found.disc;
+            row[1] += openedChests(found);
+            row[2] += found.chestFlags.length;
+            row[3] += foundStardust(found);
+            row[4] += found.stardustFlags.length;
+        }
+        progress[0] = done;
+        progress[1] = total;
+        final List<Row> out = new ArrayList<>();
+        for(final Map.Entry<String, int[]> e : rows.entrySet()) {
+            final int[] r = e.getValue();
+            out.add(new Row(r[0], e.getKey().substring(e.getKey().indexOf('\u0000') + 1), r[1], r[2], r[3], r[4]));
+        }
+        out.sort((a, b) -> a.disc != b.disc ? Integer.compare(a.disc, b.disc) : 0);
+        return out;
+    }
+
+    private static int openedChests(final Area area) {
+        int opened = 0;
+        for(final int flag : area.chestFlags) {
+            if(MapSampler.isChestOpened(flag)) {
+                opened++;
+            }
+        }
+        return opened;
+    }
+
+    private static int foundStardust(final Area area) {
+        int found = 0;
+        for(final int flag : area.stardustFlags) {
+            if(gameState_800babc8.scriptFlags2_bc.get(flag)) {
+                found++;
+            }
+        }
+        return found;
+    }
+
+    private static Area request(final int area) {
+        final Area found = AREAS.get(area);
+        if(found == null && QUEUED.putIfAbsent(area, Boolean.TRUE) == null) {
+            WORKER.execute(() -> scan(area));
+        }
+        return found;
+    }
+
+    /**
+     * Reads every map of the area, early and late version (some maps change from a later chapter, like Fletz's docks),
+     * each from the disc NEWROOT names. Flags are global, so the same chest seen twice counts once.
+     */
+    private static void scan(final int area) {
         try {
             if(newRoot == null) {
                 newRoot = new NewRootStruct(Loader.loadFileSync("SUBMAP/NEWROOT.RDT"));
@@ -86,54 +135,60 @@ final class AreaTreasure {
 
             final Map<Integer, Boolean> chests = new LinkedHashMap<>();
             final Map<Integer, MapSampler.Stardust> stardust = new LinkedHashMap<>();
-            final IntRef drgnIndex = new IntRef();
-            final IntRef fileIndex = new IntRef();
-            int cuts = 0;
+            int maps = 0;
+            int disc = 0;
             for(int cut = 0; cut < RetailSubmap.cutCount(); cut++) {
                 if(RetailSubmap.areaOfCut(cut) != area) {
                     continue;
                 }
-                newRoot.getDrgnFile(cut, drgnIndex, fileIndex);
-                if(drgnIndex.get() < 1 || drgnIndex.get() > 4) {
-                    continue;
-                }
-                final List<FileData> scripts;
-                try {
-                    scripts = Loader.loadDirectorySync("SECT/DRGN2" + disc + ".BIN/" + (fileIndex.get() + 2));
-                } catch(final RuntimeException e) {
-                    continue;
-                }
-                if(scripts == null || scripts.isEmpty()) {
-                    continue;
-                }
-                cuts++;
-                for(int i = 0; i < scripts.size(); i++) {
-                    final FileData file = scripts.get(i);
-                    if(file == null || file.size() < 8) {
+                final SubmapCutInfo info = newRoot.submapCutInfo_0000[cut];
+                final int[] files = info.lateGameFile_02 == info.earlyGameFile_00 ? new int[] {info.earlyGameFile_00} : new int[] {info.earlyGameFile_00, info.lateGameFile_02};
+                for(final int packed : files) {
+                    // Same arithmetic as NewRootStruct.getDrgnFile
+                    final int drgn = packed >>> 13;
+                    if(drgn < 0 || drgn > 3) {
                         continue;
                     }
-                    final int[] words = MapSampler.words(file.getBytes());
-                    // File 0 is the map controller, 1.. are the map objects (chests live in objects)
-                    if(i > 0) {
-                        final int[] chest = MapSampler.chestInfo(words);
-                        if(chest != null) {
-                            chests.put(chest[1], Boolean.TRUE);
-                        }
+                    final int file = (packed & 0x1fff) * 3 + 4;
+                    final List<FileData> scripts;
+                    try {
+                        scripts = Loader.loadDirectorySync("SECT/DRGN2" + (drgn + 1) + ".BIN/" + (file + 2));
+                    } catch(final RuntimeException e) {
+                        continue; // that disc wasn't added
                     }
-                    MapSampler.readStardustTable(words, stardust);
+                    if(scripts == null || scripts.isEmpty()) {
+                        continue;
+                    }
+                    maps++;
+                    if(disc == 0 || packed == info.earlyGameFile_00 && drgn + 1 < disc) {
+                        disc = drgn + 1;
+                    }
+                    for(int i = 0; i < scripts.size(); i++) {
+                        final FileData data = scripts.get(i);
+                        if(data == null || data.size() < 8) {
+                            continue;
+                        }
+                        final int[] words = MapSampler.words(data.getBytes());
+                        // File 0 is the map controller, 1.. are the map objects (chests live in objects)
+                        if(i > 0) {
+                            final int[] chest = MapSampler.chestInfo(words);
+                            if(chest != null) {
+                                chests.put(chest[1], Boolean.TRUE);
+                            }
+                        }
+                        MapSampler.readStardustTable(words, stardust);
+                    }
                 }
             }
 
             final int[] chestFlags = chests.keySet().stream().mapToInt(Integer::intValue).toArray();
             final List<Integer> starFlags = new ArrayList<>(stardust.keySet());
-            final Area result = new Area(chestFlags, starFlags.stream().mapToInt(Integer::intValue).toArray());
-            if(disc == scannedDisc) {
-                AREAS.put(area, result);
-            }
-            Log.i(TAG, "Area " + area + ": " + cuts + " map(s), " + chestFlags.length + " chest(s), " + result.stardustFlags.length + " Stardust");
+            final Area result = new Area(chestFlags, starFlags.stream().mapToInt(Integer::intValue).toArray(), Math.max(1, disc));
+            AREAS.put(area, result);
+            Log.i(TAG, "Area " + area + ": " + maps + " map(s), " + chestFlags.length + " chest(s), " + result.stardustFlags.length + " Stardust, disc " + result.disc);
         } catch(final RuntimeException e) {
             Log.w(TAG, "Area scan failed for " + area, e);
-            AREAS.put(area, new Area(new int[0], new int[0]));
+            AREAS.put(area, new Area(new int[0], new int[0], 1));
         }
     }
 }

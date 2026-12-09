@@ -34,9 +34,14 @@ public final class MainActivity extends Activity {
     private static final String TAG = "SeveredChains";
     private static final String BUILD_LABEL = "Severed Chains Android 0.9.3";
     private static final int SELECT_GAME_DATA = 1001;
+    private static final int BACKUP_SAVES = 1002;
+    private static final int RESTORE_SAVES = 1003;
     /** Launcher shortcut (long-press the app icon): open the disc screen instead of starting the game */
     private static final String ACTION_ADD_DISCS = "legend.severedchains.android.ADD_DISCS";
     private Button start;
+    private Button backup;
+    private Button restore;
+    private AndroidStoragePaths storage;
     private boolean engineStarted;
 
     private GameDataStore gameDataStore;
@@ -51,7 +56,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(final Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        final AndroidStoragePaths storage = new AndroidStoragePaths(this);
+        storage = new AndroidStoragePaths(this);
         storage.ensureLayout();
         System.setProperty("severed.chains.root", storage.root().getAbsolutePath());
         GamePaths.configure(storage.root().toPath());
@@ -100,8 +105,16 @@ public final class MainActivity extends Activity {
         start.setOnClickListener(view -> startGame());
         final android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
         buttons.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        backup = new Button(this);
+        backup.setText("Back up saves");
+        backup.setOnClickListener(view -> backupSaves());
+        restore = new Button(this);
+        restore.setText("Restore saves");
+        restore.setOnClickListener(view -> confirmRestore());
         buttons.addView(select);
         buttons.addView(start);
+        buttons.addView(backup);
+        buttons.addView(restore);
         final FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -167,8 +180,8 @@ public final class MainActivity extends Activity {
             if (shortcuts == null) return;
             final Intent intent = new Intent(this, MainActivity.class).setAction(ACTION_ADD_DISCS);
             final android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(this, "add_discs")
-                .setShortLabel("Add discs")
-                .setLongLabel("Add or replace disc images")
+                .setShortLabel("Discs & saves")
+                .setLongLabel("Discs and save backups")
                 .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
                 .setIntent(intent)
                 .build();
@@ -225,9 +238,76 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, SELECT_GAME_DATA);
     }
 
+    private void backupSaves() {
+        final Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "severed-chains-saves-"
+            + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date()) + ".zip");
+        startActivityForResult(intent, BACKUP_SAVES);
+    }
+
+    private void confirmRestore() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Restore saves")
+            .setMessage("Pick a backup made with Back up saves. Your current saves are kept in a folder named "
+                + "saves-before-restore-<date> next to them, so nothing is lost.")
+            .setPositiveButton("Pick backup", (dialog, which) -> {
+                final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, RESTORE_SAVES);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** Backup or restore on a worker thread; the disc screen shows the result */
+    private void runSaveTask(final String busy, final java.util.concurrent.Callable<String> task) {
+        status.setText(busy);
+        backup.setEnabled(false);
+        restore.setEnabled(false);
+        new Thread(() -> {
+            String result;
+            try {
+                result = task.call();
+            } catch (final Exception e) {
+                Log.e(TAG, "Save backup/restore failed", e);
+                result = "Failed: " + e.getMessage();
+            }
+            final String text = result;
+            runOnUiThread(() -> {
+                status.setText(text);
+                backup.setEnabled(true);
+                restore.setEnabled(true);
+            });
+        }, "save-backup").start();
+    }
+
     @Override
     protected void onActivityResult(final int requestCode, final int resultCode, final Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if ((requestCode == BACKUP_SAVES || requestCode == RESTORE_SAVES) && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            final android.net.Uri uri = data.getData();
+            if (requestCode == BACKUP_SAVES) {
+                runSaveTask("Backing up saves...", () -> {
+                    try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (out == null) throw new IOException("Cannot write the chosen file");
+                        final int count = SaveBackup.export(storage.saves(), out);
+                        return "Saves backed up: " + count + " file(s).\nKeep the zip somewhere safe (another device or a cloud folder).";
+                    }
+                });
+            } else {
+                runSaveTask("Restoring saves...", () -> {
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("Cannot read the chosen file");
+                        final int count = SaveBackup.restore(storage.saves(), in);
+                        return "Saves restored: " + count + " file(s).\nThe previous saves are in saves-before-restore-<date>.";
+                    }
+                });
+            }
+            return;
+        }
         if (requestCode != SELECT_GAME_DATA || resultCode != RESULT_OK || data == null) return;
 
         status.setText("Copying disc images...\nPlease keep the app open");

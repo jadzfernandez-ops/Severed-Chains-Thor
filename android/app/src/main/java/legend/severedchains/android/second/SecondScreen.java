@@ -28,6 +28,8 @@ import legend.game.combat.Battle;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.submap.SMap;
+import legend.game.types.Textbox4c;
+import legend.game.types.TextboxState;
 import legend.game.wmap.WMap;
 import legend.severedchains.android.AndroidGlesRenderApi;
 
@@ -36,6 +38,8 @@ import static legend.core.GameEngine.RENDERER;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
 import static legend.game.FullScreenEffects.fullScreenEffect_800bb140;
 import static legend.game.Menus.whichMenu_800bdc38;
+import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
+import static legend.game.Text.textboxes_800be358;
 
 /**
  * Second display (AYN Thor lower screen): a map while exploring, and the field / world map menus ("move" design: while
@@ -60,12 +64,20 @@ public final class SecondScreen {
     private MapView mapView;
     private BattleView battleView;
     private TextureView menuView;
+    private android.widget.LinearLayout content;
+    private TabBar tabBar;
+    private PartyView partyView;
+    private CollectionView collectionView;
+    private static final String PREFS = "second_screen";
+    private static final String PREF_TAB = "tab";
+    private static final int SCENE_FRAMES = 120; // about 2 s before Auto switches to the party
 
     // UI -> GL
     private volatile Surface menuSurface;
     private volatile int menuWidth;
     private volatile int menuHeight;
     private volatile boolean showing;
+    private volatile int selectedTab = TabBar.AUTO;
 
     // GL thread state
     private final MapSampler sampler = new MapSampler();
@@ -77,6 +89,9 @@ public final class SecondScreen {
     private boolean lastMenuOpen;
     private boolean battleShown;
     private int lastTimingFrame = Integer.MIN_VALUE;
+    private int sceneFrames;
+    private int shownPage = -1;
+    private int pageCounter;
     private int menuErrorLogs;
 
     public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
@@ -97,6 +112,7 @@ public final class SecondScreen {
         if(this.presentation != null) {
             return;
         }
+        this.selectedTab = this.activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(PREF_TAB, TabBar.AUTO);
         final DisplayManager dm = this.activity.getSystemService(DisplayManager.class);
         final Display[] displays = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
         if(displays.length == 0) {
@@ -108,16 +124,32 @@ public final class SecondScreen {
             protected void onCreate(final Bundle savedInstanceState) {
                 super.onCreate(savedInstanceState);
                 // Never take key focus from the game window: the gamepad must keep driving the game
-                this.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                // Touchable for the tabs; not focusable, so taps here never move key focus off the game
+                this.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 final FrameLayout root = new FrameLayout(this.getContext());
                 // A TextureView is drawn like any other view, so the map view on top hides and shows it reliably
                 SecondScreen.this.menuView = new TextureView(this.getContext());
                 SecondScreen.this.menuView.setOpaque(true);
                 SecondScreen.this.menuView.setSurfaceTextureListener(SecondScreen.this.menuListener);
                 SecondScreen.this.mapView = new MapView(this.getContext());
+                SecondScreen.this.partyView = new PartyView(this.getContext());
+                SecondScreen.this.collectionView = new CollectionView(this.getContext());
+                SecondScreen.this.tabBar = new TabBar(this.getContext(), SecondScreen.this.selectedTab, SecondScreen.this::pickTab);
                 root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-                root.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+                // Tabs on top, the chosen page below
+                final android.widget.LinearLayout column = new android.widget.LinearLayout(this.getContext());
+                column.setOrientation(android.widget.LinearLayout.VERTICAL);
+                column.addView(SecondScreen.this.tabBar, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 88));
+                final FrameLayout pages = new FrameLayout(this.getContext());
+                pages.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                pages.addView(SecondScreen.this.partyView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                pages.addView(SecondScreen.this.collectionView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                SecondScreen.this.partyView.setVisibility(android.view.View.GONE);
+                SecondScreen.this.collectionView.setVisibility(android.view.View.GONE);
+                column.addView(pages, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
+                SecondScreen.this.content = column;
+                root.addView(column, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 SecondScreen.this.battleView = new BattleView(this.getContext());
                 SecondScreen.this.battleView.setVisibility(android.view.View.GONE);
                 root.addView(SecondScreen.this.battleView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -144,6 +176,10 @@ public final class SecondScreen {
         this.mapView = null;
         this.battleView = null;
         this.menuView = null;
+        this.content = null;
+        this.tabBar = null;
+        this.partyView = null;
+        this.collectionView = null;
     }
 
     private final TextureView.SurfaceTextureListener menuListener = new TextureView.SurfaceTextureListener() {
@@ -218,11 +254,63 @@ public final class SecondScreen {
 
     private void postMenuShown(final boolean shown) {
         this.activity.runOnUiThread(() -> {
-            if(this.mapView != null) {
-                // The menu TextureView sits behind the map view
-                this.mapView.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+            if(this.content != null) {
+                // The menu TextureView sits behind the tabs and pages
+                this.content.setVisibility(shown ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
             }
         });
+    }
+
+    /** UI thread: a tab was tapped */
+    private void pickTab(final int tab) {
+        this.selectedTab = tab;
+        this.activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(PREF_TAB, tab).apply();
+    }
+
+    private void postPage(final int page, final boolean auto) {
+        this.activity.runOnUiThread(() -> {
+            if(this.mapView == null) {
+                return;
+            }
+            this.mapView.setVisibility(page == TabBar.MAP ? android.view.View.VISIBLE : android.view.View.GONE);
+            this.partyView.setVisibility(page == TabBar.PARTY ? android.view.View.VISIBLE : android.view.View.GONE);
+            this.collectionView.setVisibility(page == TabBar.COLLECTION ? android.view.View.VISIBLE : android.view.View.GONE);
+            if(auto) {
+                this.tabBar.setAutoShows(page);
+            }
+        });
+    }
+
+    private void postParty(final PartySnapshot snapshot) {
+        this.activity.runOnUiThread(() -> {
+            if(this.partyView != null) {
+                this.partyView.show(snapshot);
+            }
+        });
+    }
+
+    private void postCollection(final java.util.List<AreaTreasure.Row> rows, final int scanned, final int total, final int stardust) {
+        this.activity.runOnUiThread(() -> {
+            if(this.collectionView != null) {
+                this.collectionView.show(rows, scanned, total, stardust);
+            }
+        });
+    }
+
+    /** A cutscene or a conversation in the field: the player has no control */
+    private static boolean inScene() {
+        if(!(currentEngineState_8004dd04 instanceof SMap) || gameState_800babc8 == null) {
+            return false;
+        }
+        if(gameState_800babc8.indicatorsDisabled_4e3) {
+            return true;
+        }
+        for(final Textbox4c textbox : textboxes_800be358) {
+            if(textbox != null && textbox.state_00 != TextboxState.UNINITIALIZED_0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- GL thread
@@ -326,6 +414,42 @@ public final class SecondScreen {
             this.postBattle(null);
         }
 
+        // Which page: the chosen tab, or for Auto the map, or the party during a longer scene
+        this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
+        final int tab = this.selectedTab;
+        final int page = tab == TabBar.AUTO ? (this.sceneFrames > SCENE_FRAMES ? TabBar.PARTY : TabBar.MAP) : tab;
+        if(page != this.shownPage) {
+            this.shownPage = page;
+            this.pageCounter = Integer.MAX_VALUE / 2;
+            this.postPage(page, tab == TabBar.AUTO);
+        } else if(tab == TabBar.AUTO) {
+            this.postPageHintOnce(page);
+        }
+        if(page == TabBar.PARTY) {
+            if(!menu && ++this.pageCounter >= MAP_SAMPLE_INTERVAL) {
+                this.pageCounter = 0;
+                try {
+                    this.postParty(PartySnapshot.sample());
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Party sampling failed", e);
+                }
+            }
+            return;
+        }
+        if(page == TabBar.COLLECTION) {
+            if(!menu && ++this.pageCounter >= 30) {
+                this.pageCounter = 0;
+                try {
+                    final int[] progress = new int[2];
+                    final java.util.List<AreaTreasure.Row> rows = AreaTreasure.checklist(progress);
+                    this.postCollection(rows, progress[0], progress[1], gameState_800babc8 != null ? gameState_800babc8.stardust_9c : 0);
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Collection sampling failed", e);
+                }
+            }
+            return;
+        }
+
         if(mode != SecondScreenMode.OFF && !menu && ++this.frameCounter >= MAP_SAMPLE_INTERVAL) {
             this.frameCounter = 0;
             MapSnapshot snapshot;
@@ -339,6 +463,16 @@ public final class SecondScreen {
         } else if(mode == SecondScreenMode.OFF && this.frameCounter != -1) {
             this.frameCounter = -1;
             this.postMap(MapSnapshot.EMPTY);
+        }
+    }
+
+    private int hintPage = -1;
+
+    /** Keeps the Auto tab's hint right when the tab was switched to Auto while the page stayed the same */
+    private void postPageHintOnce(final int page) {
+        if(page != this.hintPage) {
+            this.hintPage = page;
+            this.postPage(page, true);
         }
     }
 
