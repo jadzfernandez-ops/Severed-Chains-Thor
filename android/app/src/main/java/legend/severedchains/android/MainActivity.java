@@ -297,6 +297,8 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (surface != null) surface.onResume();
         hideSystemUi();
+        // Discs may have been added meanwhile (file manager, adb): refresh the disc screen
+        if (!engineStarted && controls != null && controls.getVisibility() == android.view.View.VISIBLE) showDiscScreen();
         if (surface != null) {
             if (secondScreen == null) secondScreen = new SecondScreen(this, surface::queueEvent);
             secondScreen.show();

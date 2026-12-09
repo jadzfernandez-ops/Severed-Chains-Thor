@@ -74,3 +74,6 @@ gradle-app.setting
 /android/buildSrc/build/
 /android/buildSrc/.gradle/
 /android/shadertool/build/
+
+# Private release signing (password) - never commit
+/android/release-signing.env
