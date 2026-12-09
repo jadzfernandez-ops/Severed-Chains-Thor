@@ -1,5 +1,6 @@
 package legend.core.font;
 
+import legend.core.GamePaths;
 import legend.core.GameEngine;
 import legend.game.inventory.screens.controls.Dropdown;
 import legend.game.saves.ConfigCategory;
@@ -19,7 +20,7 @@ public class RetailFontConfigEntry extends StringConfigEntry {
     super("smooth.json", 2, ConfigStorageLocation.GLOBAL, ConfigCategory.USER_INTERFACE);
 
     this.setEditControl((current, gameState) -> {
-      final Path fontsDir = Path.of("gfx", "fonts");
+      final Path fontsDir = GamePaths.gfx().resolve("fonts");
 
       final Dropdown<Font> dropdown = new Dropdown<>((i, font) -> font.name);
       dropdown.onSelection(index -> gameState.setConfig(this, fontsDir.relativize(dropdown.getSelectedOption().path).toString()));
@@ -48,6 +49,6 @@ public class RetailFontConfigEntry extends StringConfigEntry {
   @Override
   public void onChange(final ConfigCollection configCollection, final String oldValue, final String newValue) {
     super.onChange(configCollection, oldValue, newValue);
-    GameEngine.DEFAULT_FONT = FONTS.get(Path.of("gfx", "fonts").resolve(newValue));
+    GameEngine.DEFAULT_FONT = FONTS.get(GamePaths.gfx().resolve("fonts").resolve(newValue));
   }
 }

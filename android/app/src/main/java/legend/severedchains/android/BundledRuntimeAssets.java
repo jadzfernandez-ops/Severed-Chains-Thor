@@ -11,7 +11,7 @@ import java.nio.file.Path;
 
 /** Materializes the open-source runtime data that the desktop engine reads through Paths. */
 public final class BundledRuntimeAssets {
-    private static final String[] ROOTS = {"gfx", "lang", "patches"};
+    private static final String[] ROOTS = {"gfx", "lang", "patches", "credits.txt"};
 
     private BundledRuntimeAssets() { }
 

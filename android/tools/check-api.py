@@ -77,17 +77,70 @@ class Jar:
             if self.has(p, kind, mname, desc, seen): return True
         return False
 
+def dex_classes(d):
+    """Class definitions in one dex: name -> (super, [interfaces], {('m'|'f', name, desc)})."""
+    u4 = lambda o: struct.unpack_from('<I', d, o)[0]
+    u2 = lambda o: struct.unpack_from('<H', d, o)[0]
+    ns, os_ = u4(0x38), u4(0x3c); nt, ot = u4(0x40), u4(0x44); ncd, ocd = u4(0x60), u4(0x64)
+    def string(i):
+        p = u4(os_ + 4 * i); _, p = uleb(d, p); e = d.index(b'\0', p); return d[p:e].decode('utf-8', 'replace')
+    types = [string(u4(ot + 4 * i)) for i in range(nt)]
+    ms, fs = dex_refs(d)
+    out = {}
+    for k in range(ncd):
+        b = ocd + 32 * k
+        cname = types[u4(b)][1:-1]
+        si = u4(b + 8); sup = types[si][1:-1] if si != 0xffffffff else None
+        io = u4(b + 12); itf = [types[u2(io + 4 + 2 * j)][1:-1] for j in range(u4(io))] if io else []
+        members = set(); cdo = u4(b + 24)
+        if cdo:
+            p = cdo; sf, p = uleb(d, p); inf, p = uleb(d, p); dm, p = uleb(d, p); vm, p = uleb(d, p)
+            for cnt, lst, kind in ((sf, fs, 'f'), (inf, fs, 'f')):
+                idx = 0
+                for _ in range(cnt):
+                    diff, p = uleb(d, p); _, p = uleb(d, p); idx += diff
+                    members.add((kind, lst[idx][1], lst[idx][2]))
+            for cnt in (dm, vm):
+                idx = 0
+                for _ in range(cnt):
+                    diff, p = uleb(d, p); _, p = uleb(d, p); _, p = uleb(d, p); idx += diff
+                    members.add(('m', ms[idx][1], ms[idx][2]))
+        out[cname] = (sup, itf, members)
+    return out
+
+PLATFORM = ('Ljava/', 'Ljavax/', 'Landroid/', 'Ldalvik/', 'Lsun/', 'Ljdk/')
 apk, jarp = sys.argv[1], sys.argv[2]
 jar = Jar(jarp); z = zipfile.ZipFile(apk)
+dexes = [z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')]
+app = {}
+for d in dexes: app.update(dex_classes(d))
+
+def resolve(cn, kind, name, desc, seen=None):
+    """Walks app classes up to the platform class that should provide the member. True/False/None(class missing)."""
+    seen = seen or set()
+    if cn in seen: return True
+    seen.add(cn)
+    if cn not in app:
+        if ('L' + cn + ';').startswith(PLATFORM): return jar.has(cn, kind, name, desc)
+        return True  # unknown non-platform class: not our concern here
+    sup, itf, members = app[cn]
+    if (kind, name, desc) in members or (kind == 'f' and any(k == 'f' and n == name for k, n, _ in members)): return True
+    results = [resolve(p, kind, name, desc, seen) for p in ([sup] if sup else []) + itf]
+    return True if any(r is True for r in results) else (None if results and all(r is None for r in results) else False)
+
 missing = collections.Counter(); missing_cls = collections.Counter()
-for n in z.namelist():
-    if not (n.startswith('classes') and n.endswith('.dex')): continue
-    ms, fs = dex_refs(z.read(n))
+for d in dexes:
+    ms, fs = dex_refs(d)
     for kind, refs in (('m', ms), ('f', fs)):
         for c, name, desc in refs:
-            if not c.startswith(('Ljava/', 'Ljavax/', 'Landroid/', 'Ldalvik/', 'Lsun/', 'Ljdk/')): continue
+            if not c.startswith('L'): continue
             cn = c[1:-1]
-            r = jar.has(cn, kind, name, desc)
+            if c.startswith(PLATFORM):
+                r = jar.has(cn, kind, name, desc)
+            elif cn in app and name not in ('<init>', '<clinit>'):
+                r = resolve(cn, kind, name, desc)
+            else:
+                continue
             if r is None: missing_cls[cn] += 1
             elif not r: missing[f'{cn}.{name}{desc if kind == "m" else ""}'] += 1
 for k in sorted(missing): print('MEMBER', k)

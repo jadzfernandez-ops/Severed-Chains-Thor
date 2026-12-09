@@ -1,5 +1,6 @@
 package legend.game.inventory.screens;
 
+import legend.core.GamePaths;
 import discord.DiscordRichPresence;
 import legend.core.gpu.Bpp;
 import legend.core.gpu.VramTexture;
@@ -111,7 +112,7 @@ public class CreditsScreen extends MenuScreen {
 
   private void loadCredits() {
     this.credits.clear();
-    final Path path = Path.of("credits.txt");
+    final Path path = GamePaths.resolve("credits.txt");
     try(final BufferedReader br = new BufferedReader(new FileReader(String.valueOf(path)))) {
       for(String line; (line = br.readLine()) != null; ) {
         line = line.trim();

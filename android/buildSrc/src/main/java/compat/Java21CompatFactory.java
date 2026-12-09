@@ -28,6 +28,11 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
   );
 
   /** Collections that already had these methods before Java 21 (Deque API) */
+  private static final Set<String> RANDOM_OWNERS = Set.of("java/util/Random", "legend/core/Random", "java/security/SecureRandom");
+  private static final Set<String> RANDOM_BOUNDED = Set.of(
+    "nextFloat(F)F", "nextFloat(FF)F", "nextDouble(D)D", "nextDouble(DD)D", "nextInt(II)I", "nextLong(J)J", "nextLong(JJ)J"
+  );
+
   private static final Set<String> DEQUES = Set.of(
     "java/util/LinkedList", "java/util/ArrayDeque", "java/util/Deque", "java/util/concurrent/BlockingDeque",
     "java/util/concurrent/LinkedBlockingDeque", "java/util/concurrent/ConcurrentLinkedDeque"
@@ -91,6 +96,12 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
 
     @Override
     public void visitMethodInsn(final int opcode, final String owner, final String name, final String descriptor, final boolean isInterface) {
+      // RandomGenerator (Java 17) bounded defaults, called on java.util.Random or a subclass (legend.core.Random)
+      if(opcode == Opcodes.INVOKEVIRTUAL && RANDOM_OWNERS.contains(owner) && RANDOM_BOUNDED.contains(name + descriptor)) {
+        this.callStatic(name, "java/util/Random", descriptor);
+        return;
+      }
+
       // SequencedCollection (Java 21): List.getFirst() etc., also through ArrayList, fastutil lists, SortedSet...
       if(opcode != Opcodes.INVOKESTATIC && SEQUENCED.containsKey(name) && SEQUENCED.get(name).equals(descriptor) && !DEQUES.contains(owner) &&
         (owner.startsWith("java/util/") || owner.startsWith("it/unimi/dsi/fastutil/"))) {

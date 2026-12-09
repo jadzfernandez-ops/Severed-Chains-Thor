@@ -1,5 +1,6 @@
 package legend.game.inventory.screens;
 
+import legend.core.GamePaths;
 import legend.core.Config;
 import legend.core.GameEngine;
 import legend.core.IoHelper;
@@ -150,7 +151,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
         this.getStack().popScreen();
 
         // Update global config but don't save campaign config until an actual save file is made so we don't end up with orphan campaigns
-        ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+        ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, GamePaths.configDcnf());
       }))
     );
 

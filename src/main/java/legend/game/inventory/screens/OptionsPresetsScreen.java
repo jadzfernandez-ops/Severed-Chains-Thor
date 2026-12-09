@@ -1,5 +1,6 @@
 package legend.game.inventory.screens;
 
+import legend.core.GamePaths;
 import legend.core.Config;
 import legend.core.IoHelper;
 import legend.core.lang.I18nText;
@@ -85,7 +86,7 @@ public class OptionsPresetsScreen extends VerticalLayoutScreen {
 
   private void onGlobalPressed() {
     this.deferAction(() -> this.getStack().pushScreen(new OptionsCategoryScreen(CONFIG, EnumSet.of(ConfigStorageLocation.GLOBAL), () -> {
-      ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+      ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, GamePaths.configDcnf());
       startFadeEffect(2, 10);
       this.getStack().popScreen();
     })));

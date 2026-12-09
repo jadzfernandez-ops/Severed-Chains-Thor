@@ -122,6 +122,75 @@ public final class J21 {
     return Math.min(max, Math.max(value, min));
   }
 
+  // --- RandomGenerator bounded methods (Java 17), same algorithms as jdk.internal.util.random.RandomSupport ---
+
+  public static float nextFloat(final java.util.Random rng, final float bound) {
+    if(!(0.0f < bound && bound < Float.POSITIVE_INFINITY)) throw new IllegalArgumentException("bound must be finite and positive");
+    float r = rng.nextFloat() * bound;
+    if(r >= bound) r = Math.nextDown(bound);
+    return r;
+  }
+
+  public static float nextFloat(final java.util.Random rng, final float origin, final float bound) {
+    if(!(Float.NEGATIVE_INFINITY < origin && origin < bound && bound < Float.POSITIVE_INFINITY)) throw new IllegalArgumentException("bound must be greater than origin");
+    float r = rng.nextFloat();
+    r = r * (bound - origin) + origin;
+    if(r >= bound) r = Math.nextDown(bound);
+    return r;
+  }
+
+  public static double nextDouble(final java.util.Random rng, final double bound) {
+    if(!(0.0 < bound && bound < Double.POSITIVE_INFINITY)) throw new IllegalArgumentException("bound must be finite and positive");
+    double r = rng.nextDouble() * bound;
+    if(r >= bound) r = Math.nextDown(bound);
+    return r;
+  }
+
+  public static double nextDouble(final java.util.Random rng, final double origin, final double bound) {
+    if(!(Double.NEGATIVE_INFINITY < origin && origin < bound && bound < Double.POSITIVE_INFINITY)) throw new IllegalArgumentException("bound must be greater than origin");
+    double r = rng.nextDouble();
+    r = r * (bound - origin) + origin;
+    if(r >= bound) r = Math.nextDown(bound);
+    return r;
+  }
+
+  public static int nextInt(final java.util.Random rng, final int origin, final int bound) {
+    if(origin >= bound) throw new IllegalArgumentException("bound must be greater than origin");
+    int r = rng.nextInt();
+    final int n = bound - origin;
+    final int m = n - 1;
+    if((n & m) == 0) {
+      r = (r & m) + origin;
+    } else if(n > 0) {
+      for(int u = r >>> 1; u + m - (r = u % n) < 0; u = rng.nextInt() >>> 1) { }
+      r += origin;
+    } else {
+      while(r < origin || r >= bound) r = rng.nextInt();
+    }
+    return r;
+  }
+
+  public static long nextLong(final java.util.Random rng, final long bound) {
+    if(bound <= 0) throw new IllegalArgumentException("bound must be positive");
+    return nextLong(rng, 0L, bound);
+  }
+
+  public static long nextLong(final java.util.Random rng, final long origin, final long bound) {
+    if(origin >= bound) throw new IllegalArgumentException("bound must be greater than origin");
+    long r = rng.nextLong();
+    final long n = bound - origin;
+    final long m = n - 1;
+    if((n & m) == 0L) {
+      r = (r & m) + origin;
+    } else if(n > 0L) {
+      for(long u = r >>> 1; u + m - (r = u % n) < 0L; u = rng.nextLong() >>> 1) { }
+      r += origin;
+    } else {
+      while(r < origin || r >= bound) r = rng.nextLong();
+    }
+    return r;
+  }
+
   public static float clamp(final float value, final float min, final float max) {
     if(!(min < max)) {
       if(Float.isNaN(min)) throw new IllegalArgumentException("min is NaN");

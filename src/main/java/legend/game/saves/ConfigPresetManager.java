@@ -1,5 +1,6 @@
 package legend.game.saves;
 
+import legend.core.GamePaths;
 import legend.core.IoHelper;
 import legend.core.lang.I18nText;
 import legend.core.lang.RawText;
@@ -56,7 +57,7 @@ public final class ConfigPresetManager {
   private static final Logger LOGGER = LogManager.getFormatterLogger(ConfigPresetManager.class);
   private static final int FORMAT_VERSION = 1;
 
-  private static final Path configPath = Path.of("config");
+  private static final Path configPath = GamePaths.resolve("config");
   public static final PathMatcher CONFIG_MATCHER = FileSystems.getDefault().getPathMatcher("glob:*.dpre");
 
   public static boolean presetExists(final String name) {

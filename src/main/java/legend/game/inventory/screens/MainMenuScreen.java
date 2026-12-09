@@ -1,5 +1,6 @@
 package legend.game.inventory.screens;
 
+import legend.core.GamePaths;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import legend.core.lang.I18nText;
 import legend.core.lang.RawText;
@@ -574,7 +575,7 @@ public class MainMenuScreen extends MenuScreen {
 
   private OptionsCategoryScreen showOptionsScreen() {
     return menuStack.pushScreen(new OptionsCategoryScreen(CONFIG, EnumSet.allOf(ConfigStorageLocation.class), () -> {
-      ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+      ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, GamePaths.configDcnf());
       ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.CAMPAIGN, gameState_800babc8.campaign.path.resolve("campaign_config.dcnf"));
       this.resumeFromChild();
 

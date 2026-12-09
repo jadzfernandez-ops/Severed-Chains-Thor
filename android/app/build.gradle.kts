@@ -42,6 +42,10 @@ val copySharedShaderAssets = tasks.register("copySharedShaderAssets") {
             from("../../patches")
             into(sharedShaderAssetsDir.get().asFile.resolve("runtime/patches"))
         }
+        copy {
+            from("../../credits.txt")
+            into(sharedShaderAssetsDir.get().asFile.resolve("runtime"))
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package legend.game.modding.coremod.config;
 
+import legend.core.GamePaths;
 import legend.core.GameEngine;
 import legend.core.lang.RawText;
 import legend.core.memory.types.IntRef;
@@ -81,7 +82,7 @@ public class LanguageConfigEntry extends ConfigEntry<Locale> {
     }
 
     try {
-      locales.addAll(LANG.findAvailableOverrideLocales(Path.of("lang")));
+      locales.addAll(LANG.findAvailableOverrideLocales(GamePaths.lang()));
     } catch(final IOException e) {
       LOGGER.warn("Failed to get override locales", e);
     }
