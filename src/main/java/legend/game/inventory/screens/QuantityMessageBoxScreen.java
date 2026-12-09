@@ -9,9 +9,10 @@ import java.util.function.Consumer;
 
 public class QuantityMessageBoxScreen extends CycleMessageBoxScreen {
   public QuantityMessageBoxScreen(final String text, final int minQuantity, final int maxQuantity, final MessageBoxType type, final Consumer<CycleMessageBoxResult> onResult) {
-    final FontOptions textFont = new FontOptions().colour(TextColour.BROWN).shadowColour(TextColour.MIDDLE_BROWN).horizontalAlign(HorizontalAlign.CENTRE).size(0.95f);
-    final FontOptions quantityFont = new FontOptions().colour(TextColour.GREY_54).shadowColour(TextColour.LIGHT_BROWN).horizontalAlign(HorizontalAlign.CENTRE).size(0.85f);
-    this(text, new I18nText("lod_core.ui.message_box.yes"), new I18nText("lod_core.ui.message_box.no"), minQuantity, maxQuantity, type, onResult, textFont, quantityFont);
+    // Android: ART toolchain is Java 21, so no statements before this()
+    this(text, new I18nText("lod_core.ui.message_box.yes"), new I18nText("lod_core.ui.message_box.no"), minQuantity, maxQuantity, type, onResult,
+      new FontOptions().colour(TextColour.BROWN).shadowColour(TextColour.MIDDLE_BROWN).horizontalAlign(HorizontalAlign.CENTRE).size(0.95f),
+      new FontOptions().colour(TextColour.GREY_54).shadowColour(TextColour.LIGHT_BROWN).horizontalAlign(HorizontalAlign.CENTRE).size(0.85f));
   }
 
   public QuantityMessageBoxScreen(final String text, final TextComponent yes, final TextComponent no, final int minQuantity, final int maxQuantity, final MessageBoxType type, final Consumer<CycleMessageBoxResult> onResult, final FontOptions textFont, final FontOptions quantityFont) {

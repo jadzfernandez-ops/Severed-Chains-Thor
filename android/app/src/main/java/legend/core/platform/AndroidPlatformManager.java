@@ -306,6 +306,8 @@ public final class AndroidPlatformManager extends PlatformManager {
         return Math.min(1.0f, Math.max(0.0f, (magnitude - inner) / (outer - inner)));
     }
 
+    /** No clipboard paste on a handheld; text boxes just receive nothing. */
+    @Override public String getPasteText() { return ""; }
     @Override public String getKeyName(final InputKey key) { return key.name(); }
     @Override public String getScancodeName(final InputKey key) { return key.name(); }
     @Override public String getButtonName(final InputButton button) { return button.name(); }

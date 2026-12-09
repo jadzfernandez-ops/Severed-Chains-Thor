@@ -29,10 +29,13 @@ public class KeybindScreen extends InputBoxScreen {
   private long timeout;
 
   public KeybindScreen(final InputAction inputAction, final Function<List<InputActivation>, String> actionToString, final BiConsumer<MessageBoxResult, List<InputActivation>> onResult) {
-    final List<InputActivation> activations = InputBindings.getActivationsForAction(inputAction);
-    this.activations = activations;
+    // Android: ART toolchain is Java 21, so no statements before super()
+    this(inputAction, actionToString, onResult, InputBindings.getActivationsForAction(inputAction));
+  }
 
+  private KeybindScreen(final InputAction inputAction, final Function<List<InputActivation>, String> actionToString, final BiConsumer<MessageBoxResult, List<InputActivation>> onResult, final List<InputActivation> activations) {
     super(new I18nText(inputAction), actionToString.apply(InputBindings.getActivationsForAction(inputAction)), (result, text) -> onResult.accept(result, activations), 33);
+    this.activations = activations;
 
     this.actionToString = actionToString;
 

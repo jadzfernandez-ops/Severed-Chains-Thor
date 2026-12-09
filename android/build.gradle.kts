@@ -1,4 +1,5 @@
+// AGP comes onto the build classpath through buildSrc (which needs it for the Java 21 compat transform)
 plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("com.android.library") version "8.7.3" apply false
+    id("com.android.application") apply false
+    id("com.android.library") apply false
 }

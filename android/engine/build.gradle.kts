@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "legend.severedchains.engine"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26
@@ -17,8 +17,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
@@ -46,16 +46,16 @@ tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
 }
 
 dependencies {
-    api(files("libs/mod-loader-4.3.3-android.jar"))
+    api(files("libs/mod-loader-4.3.5-android.jar"))
     implementation("org.apache.commons:commons-collections4:4.4")
     implementation("com.vdurmont:semver4j:3.1.0")
     implementation("org.reflections:reflections:0.10.2")
     implementation("org.slf4j:slf4j-nop:2.0.7")
-    api(files("libs/script-recompiler-0.7.11-java17.jar"))
+    api(files("libs/script-recompiler-0.7.11-android.jar"))
     implementation("org.antlr:antlr4:4.13.2")
     implementation("org.fusesource.jansi:jansi:2.4.3")
     implementation("commons-cli:commons-cli:1.6.0")
-    api(files("libs/mogul-dabas-0.0.1-java17.jar"))
+    api(files("libs/dig-dabas-0.0.1-android.jar"))
     api("org.apache.logging.log4j:log4j-api:2.26.1")
     api("org.apache.logging.log4j:log4j-core:2.26.1")
     api("org.joml:joml:1.10.8")

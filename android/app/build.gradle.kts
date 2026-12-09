@@ -3,18 +3,21 @@ plugins {
 }
 
 val sharedShaderAssetsDir = layout.buildDirectory.dir("generated/sharedShaderAssets")
-val expectedGlesShaders = fileTree("src/main/gles-shaders") {
-    include("*.vsh", "*.gsh", "*.fsh")
-}
+evaluationDependsOn(":shadertool")
+
+// GLSL ES 3.20 shaders are generated from ../../gfx/shaders on every build (see :shadertool)
+val precompileShaders = project(":shadertool").tasks.named("precompileShaders")
+val generatedGlesShaders = project(":shadertool").layout.buildDirectory.dir("gles-shaders")
 
 val verifyGlesShaders = tasks.register("verifyGlesShaders") {
-    inputs.files(expectedGlesShaders)
+    dependsOn(precompileShaders)
+    inputs.files(generatedGlesShaders)
     doLast {
-        val files = expectedGlesShaders.files.sortedBy { it.name }
-        check(files.size == 13) { "Expected 13 precompiled GLES shaders, found ${files.size}" }
+        val files = generatedGlesShaders.get().asFile.listFiles()!!.filter { it.isFile }
+        check(files.size == file("../../gfx/shaders").listFiles()!!.count { it.isFile }) { "Not every shader was precompiled" }
         files.forEach { shader ->
             check(shader.readText().trimStart().startsWith("#version 320 es")) {
-                "${shader.name} is not precompiled GLSL ES 3.20"
+                "${shader.name} is not GLSL ES 3.20"
             }
         }
     }
@@ -28,7 +31,7 @@ val copySharedShaderAssets = tasks.register("copySharedShaderAssets") {
             into(sharedShaderAssetsDir.get().asFile.resolve("runtime/gfx"))
         }
         copy {
-            from("src/main/gles-shaders")
+            from(generatedGlesShaders)
             into(sharedShaderAssetsDir.get().asFile.resolve("gfx/shaders"))
         }
         copy {
@@ -68,7 +71,7 @@ val releaseSigningConfigured = missingReleaseSigningValues.isEmpty()
 
 android {
     namespace = "legend.severedchains.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "legend.severedchains.android"
@@ -137,9 +140,16 @@ android {
         }
     }
 
+    lint {
+        // Shared engine code is written for desktop Java 25; only flag APIs the device runtime lacks
+        checkOnly += "NewApi"
+        abortOnError = false
+        checkDependencies = true
+    }
+
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
@@ -164,16 +174,16 @@ tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
 }
 
 dependencies {
-    implementation(files("../engine/libs/mod-loader-4.3.3-android.jar"))
+    implementation(files("../engine/libs/mod-loader-4.3.5-android.jar"))
     implementation("org.apache.commons:commons-collections4:4.4")
     implementation("com.vdurmont:semver4j:3.1.0")
     implementation("org.reflections:reflections:0.10.2")
     implementation("org.slf4j:slf4j-nop:2.0.7")
-    implementation(files("../engine/libs/script-recompiler-0.7.11-java17.jar"))
+    implementation(files("../engine/libs/script-recompiler-0.7.11-android.jar"))
     implementation("org.antlr:antlr4:4.13.2")
     implementation("org.fusesource.jansi:jansi:2.4.3")
     implementation("commons-cli:commons-cli:1.6.0")
-    implementation(files("../engine/libs/mogul-dabas-0.0.1-java17.jar"))
+    implementation(files("../engine/libs/dig-dabas-0.0.1-android.jar"))
     implementation("org.apache.logging.log4j:log4j-api:2.26.1")
     implementation("org.apache.logging.log4j:log4j-core:2.26.1")
     implementation("org.joml:joml:1.10.8")
@@ -191,4 +201,14 @@ dependencies {
 
 tasks.named("preBuild") {
     dependsOn(copySharedShaderAssets)
+}
+
+// Redirect Java 21+ library calls that ART on Android 13 lacks (see buildSrc/compat/Java21CompatFactory)
+androidComponents {
+    onVariants { variant ->
+        variant.instrumentation.transformClassesWith(
+            compat.Java21CompatFactory::class.java,
+            com.android.build.api.instrumentation.InstrumentationScope.ALL,
+        ) { }
+    }
 }

@@ -85,7 +85,9 @@ public class CycleMessageBoxScreen extends MenuScreen {
 
   protected void setText(final boolean isFirstSet) {
     final StringBuilder text = new StringBuilder();
-    text.repeat(" \n", this.entries[Math.min(this.currentIndex, this.entries.length - 1)].texts.length);
+    for(int i = 0; i < this.entries[Math.min(this.currentIndex, this.entries.length - 1)].texts.length; i++) {
+      text.append(" \n"); // Android: StringBuilder.repeat is Java 21+ API
+    }
     if(isFirstSet) {
       setMessageBoxText(this.messageBox, text.toString(), this.messageBox.type_15);
     } else {

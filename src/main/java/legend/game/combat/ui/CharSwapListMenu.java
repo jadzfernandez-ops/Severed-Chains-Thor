@@ -47,11 +47,15 @@ public class CharSwapListMenu extends ListMenu {
   private final ListPosition lastPosition;
   private final Runnable onClose;
 
-  public CharSwapListMenu(final BattleHud hud, final PlayerBattleEntity activePlayer, final ListPosition lastPosition, final Runnable onClose) {
+  private static ListPosition resetListPosition(final ListPosition lastPosition) {
     lastPosition.lastListIndex_26 = 0;
     lastPosition.lastListScroll_28 = 0;
+    return lastPosition;
+  }
 
-    super(hud, activePlayer, 186, lastPosition, onClose);
+  public CharSwapListMenu(final BattleHud hud, final PlayerBattleEntity activePlayer, final ListPosition lastPosition, final Runnable onClose) {
+    // Android: ART toolchain is Java 21, so no statements before super()
+    super(hud, activePlayer, 186, resetListPosition(lastPosition), onClose);
 
     this.characters.addAll(getUsableCharacterList());
 

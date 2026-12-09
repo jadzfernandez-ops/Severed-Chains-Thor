@@ -1,0 +1,251 @@
+From f3373491e1f9ad17510f0de0bbb61baf75041d36 Mon Sep 17 00:00:00 2001
+From: android-ports <android-ports@localhost>
+Date: Wed, 9 Dec 2026 10:25:02 +0800
+Subject: [PATCH] Android (ART) support: bundled mod/listener discovery, no
+ CodeSource, no Locale.of/canAccess
+
+---
+ .../legendofdragoon/modloader/IoHelper.java   | 20 ++++-
+ .../modloader/ModContainer.java               |  2 +-
+ .../legendofdragoon/modloader/ModManager.java | 82 +++++++++++++++++--
+ .../modloader/events/EventManager.java        | 15 +++-
+ .../modloader/i18n/LangManager.java           |  2 +-
+ 5 files changed, 111 insertions(+), 10 deletions(-)
+
+diff --git a/src/main/java/org/legendofdragoon/modloader/IoHelper.java b/src/main/java/org/legendofdragoon/modloader/IoHelper.java
+index 906d42c..e554301 100644
+--- a/src/main/java/org/legendofdragoon/modloader/IoHelper.java
++++ b/src/main/java/org/legendofdragoon/modloader/IoHelper.java
+@@ -1,7 +1,9 @@
+ package org.legendofdragoon.modloader;
+ 
+ import java.io.IOException;
++import java.net.MalformedURLException;
+ import java.net.URISyntaxException;
++import java.net.URL;
+ import java.nio.file.DirectoryStream;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+@@ -20,8 +22,22 @@ public final class IoHelper {
+ 
+     final Path jarPath;
+     try {
+-      jarPath = Paths.get(cls.getProtectionDomain().getCodeSource().getLocation().toURI());
+-    } catch(final URISyntaxException e) {
++      final URL location = ModManager.codeLocation(cls);
++
++      if(location == null) {
++        // Android: no CodeSource on ART. Locate the APK through a known resource (every mod ships lang/en.lang)
++        final URL probe = cls.getClassLoader() != null ? cls.getClassLoader().getResource(path + "/en.lang") : null;
++
++        if(probe == null || !"jar".equals(probe.getProtocol())) {
++          return found;
++        }
++
++        final String spec = probe.getPath(); // file:/data/app/.../base.apk!/lod/lang/en.lang
++        jarPath = Paths.get(new URL(spec.substring(0, spec.indexOf("!/"))).toURI());
++      } else {
++        jarPath = Paths.get(location.toURI());
++      }
++    } catch(final URISyntaxException | MalformedURLException e) {
+       throw new RuntimeException(e);
+     }
+ 
+diff --git a/src/main/java/org/legendofdragoon/modloader/ModContainer.java b/src/main/java/org/legendofdragoon/modloader/ModContainer.java
+index 3ad5604..859012d 100644
+--- a/src/main/java/org/legendofdragoon/modloader/ModContainer.java
++++ b/src/main/java/org/legendofdragoon/modloader/ModContainer.java
+@@ -50,7 +50,7 @@ public class ModContainer {
+       if(matcher.matches()) {
+         final String language = matcher.group(1);
+         final String country = matcher.group(2);
+-        final Locale locale = Locale.of(language, country != null ? country : "");
++        final Locale locale = new Locale(language, country != null ? country : "") /* Android: no Locale.of */;
+         locales.add(locale);
+       }
+     }
+diff --git a/src/main/java/org/legendofdragoon/modloader/ModManager.java b/src/main/java/org/legendofdragoon/modloader/ModManager.java
+index 51ece22..a7a7395 100644
+--- a/src/main/java/org/legendofdragoon/modloader/ModManager.java
++++ b/src/main/java/org/legendofdragoon/modloader/ModManager.java
+@@ -7,6 +7,7 @@ import org.reflections.Reflections;
+ import org.reflections.util.ClasspathHelper;
+ import org.reflections.util.ConfigurationBuilder;
+ 
++import javax.annotation.Nullable;
+ import java.io.IOException;
+ import java.lang.annotation.IncompleteAnnotationException;
+ import java.net.URL;
+@@ -14,6 +15,7 @@ import java.net.URLClassLoader;
+ import java.nio.file.DirectoryStream;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
++import java.security.ProtectionDomain;
+ import java.util.ArrayList;
+ import java.util.Collection;
+ import java.util.Collections;
+@@ -80,7 +82,30 @@ public class ModManager {
+   }
+ 
+   public Set<String> getModsByClass(final Class<?> cls) {
+-    return this.pathToModId.get(cls.getProtectionDomain().getCodeSource().getLocation().toString());
++    if(cls == null) {
++      return null;
++    }
++
++    return this.pathToModId.get(locationKey(cls));
++  }
++
++  /** Android: ART has no ProtectionDomain/CodeSource, so classes in the APK share one key, like classes in one desktop jar */
++  public static final String BUNDLED_LOCATION = "bundled:apk";
++
++  static String locationKey(final Class<?> cls) {
++    final URL location = codeLocation(cls);
++    return location != null ? location.toString() : BUNDLED_LOCATION;
++  }
++
++  @Nullable
++  static URL codeLocation(final Class<?> cls) {
++    final ProtectionDomain domain = cls.getProtectionDomain();
++
++    if(domain == null || domain.getCodeSource() == null) {
++      return null;
++    }
++
++    return domain.getCodeSource().getLocation();
+   }
+ 
+   public void setActiveMod(final Class<?> cls) {
+@@ -137,10 +162,9 @@ public class ModManager {
+           }
+ 
+           LOGGER.info("Found mod: %s", modAnnotation.id());
+-          final URL location = modClass.getProtectionDomain().getCodeSource().getLocation();
+           ModManager.this.allModClasses.put(modAnnotation.id(), modClass);
+-          ModManager.this.allModUrls.put(modAnnotation.id(), location);
+-          ModManager.this.pathToModId.computeIfAbsent(location.toString(), k -> new HashSet<>()).add(modAnnotation.id());
++          ModManager.this.allModUrls.put(modAnnotation.id(), codeLocation(modClass));
++          ModManager.this.pathToModId.computeIfAbsent(locationKey(modClass), k -> new HashSet<>()).add(modAnnotation.id());
+         } catch(final IncompleteAnnotationException e) {
+           LOGGER.warn("Mod %s is for an old version!", modClass.getSimpleName());
+           LOGGER.warn("", e);
+@@ -160,6 +184,51 @@ public class ModManager {
+       }
+     }
+ 
++    /**
++     * Android: registers mods compiled into the APK. Classpath scanning (Reflections/URLClassLoader) can't enumerate DEX classes.
++     */
++    public void findBundledMods(final String gameVersion, final Class<?>... modClasses) {
++      ModManager.this.allModUrls.clear();
++      ModManager.this.wrongVersion.clear();
++      ModManager.this.failedToLoad.clear();
++      ModManager.this.pathToModId.clear();
++
++      final Semver semver = new Semver(gameVersion, Semver.SemverType.NPM);
++
++      for(final Class<?> modClass : modClasses) {
++        final Mod modAnnotation = modClass.getDeclaredAnnotation(Mod.class);
++
++        if(modAnnotation == null) {
++          LOGGER.error("Bundled class %s has no @Mod annotation", modClass.getName());
++          ModManager.this.failedToLoad.put(modClass.getSimpleName(), "Not a mod");
++          continue;
++        }
++
++        if(!semver.satisfies(modAnnotation.version())) {
++          LOGGER.warn("Mod %s is for another version! (%S)", modAnnotation.id(), modAnnotation.version());
++          ModManager.this.wrongVersion.put(modAnnotation.id(), modAnnotation.version());
++          continue;
++        }
++
++        if(ModManager.this.allModClasses.containsKey(modAnnotation.id())) {
++          LOGGER.error("Duplicate mod ID %s! Skipping.", modAnnotation.id());
++          ModManager.this.failedToLoad.put(modAnnotation.id(), "Duplicate mod ID");
++          continue;
++        }
++
++        LOGGER.info("Found bundled mod: %s", modAnnotation.id());
++        ModManager.this.allModClasses.put(modAnnotation.id(), modClass);
++        ModManager.this.allModUrls.put(modAnnotation.id(), codeLocation(modClass));
++        ModManager.this.pathToModId.computeIfAbsent(locationKey(modClass), k -> new HashSet<>()).add(modAnnotation.id());
++      }
++
++      if(!ModManager.this.allModIds.containsAll(ModManager.this.requiredModIds)) {
++        final Set<String> missingMods = new HashSet<>(ModManager.this.requiredModIds);
++        missingMods.removeAll(ModManager.this.allModIds);
++        throw new MissingRequiredModException("Missing required mods (" + String.join(", ", missingMods) + ')');
++      }
++    }
++
+     /**
+      * Load all found mods
+      */
+@@ -192,7 +261,10 @@ public class ModManager {
+       try {
+         final ModContainer modContainer = new ModContainer(modId, ModManager.this.allModClasses.get(modId).getDeclaredConstructor().newInstance());
+         ModManager.this.loadedModInstances.put(modId, modContainer);
+-        ModManager.this.loadedModUrls.add(ModManager.this.allModUrls.get(modId));
++        final URL url = ModManager.this.allModUrls.get(modId);
++        if(url != null) {
++          ModManager.this.loadedModUrls.add(url);
++        }
+         LOGGER.info("Loaded mod: %s", modId);
+       } catch(final Throwable ex) {
+         LOGGER.warn("FAILED TO LOAD MOD: %s", modId);
+diff --git a/src/main/java/org/legendofdragoon/modloader/events/EventManager.java b/src/main/java/org/legendofdragoon/modloader/events/EventManager.java
+index a031c8b..57b61f1 100644
+--- a/src/main/java/org/legendofdragoon/modloader/events/EventManager.java
++++ b/src/main/java/org/legendofdragoon/modloader/events/EventManager.java
+@@ -10,6 +10,7 @@ import org.reflections.util.ConfigurationBuilder;
+ import javax.annotation.Nullable;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.HashMap;
+@@ -61,6 +62,17 @@ public class EventManager {
+       }
+     }
+ 
++    /** Android: registers listener classes compiled into the APK (no classpath scanning on ART) */
++    public void initializeBundled(final ModManager mods, final Class<?>... listenerClasses) {
++      EventManager.this.modManager = mods;
++
++      for(final Class<?> listener : listenerClasses) {
++        if(listener.isAnnotationPresent(EventListener.class)) {
++          EventManager.this.register(listener, null);
++        }
++      }
++    }
++
+     public void reset() {
+       EventManager.this.listeners.clear();
+       EventManager.this.staleListeners.clear();
+@@ -70,7 +82,8 @@ public class EventManager {
+   private void register(final Class<?> listener, @Nullable final Object instance) {
+     for(final Method method : listener.getDeclaredMethods()) {
+       if(method.isAnnotationPresent(EventListener.class)) {
+-        if(!method.canAccess(instance)) {
++        // Android: Method.canAccess is missing from older ART, so check the modifiers directly
++        if(!Modifier.isPublic(method.getModifiers()) || instance == null && !Modifier.isStatic(method.getModifiers())) {
+           LOGGER.warn("Event listener %s must be static", listener);
+           continue;
+         }
+diff --git a/src/main/java/org/legendofdragoon/modloader/i18n/LangManager.java b/src/main/java/org/legendofdragoon/modloader/i18n/LangManager.java
+index b19f74f..9168cac 100644
+--- a/src/main/java/org/legendofdragoon/modloader/i18n/LangManager.java
++++ b/src/main/java/org/legendofdragoon/modloader/i18n/LangManager.java
+@@ -80,7 +80,7 @@ public class LangManager {
+         if(matcher.matches()) {
+           final String language = matcher.group(1);
+           final String country = matcher.group(2);
+-          locales.add(Locale.of(language, country != null ? country : ""));
++          locales.add(new Locale(language, country != null ? country : "") /* Android: no Locale.of */);
+         }
+       });
+     }
+-- 
+2.45.1.windows.1
+
