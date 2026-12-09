@@ -76,6 +76,7 @@ public final class SecondScreen {
     private boolean lastMenuShownOnUi;
     private boolean lastMenuOpen;
     private boolean battleShown;
+    private int lastTimingFrame = Integer.MIN_VALUE;
     private int menuErrorLogs;
 
     public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
@@ -207,6 +208,14 @@ public final class SecondScreen {
         });
     }
 
+    private void postTiming(final BattleSnapshot.AdditionTiming timing) {
+        this.activity.runOnUiThread(() -> {
+            if(this.battleView != null) {
+                this.battleView.showTiming(timing);
+            }
+        });
+    }
+
     private void postMenuShown(final boolean shown) {
         this.activity.runOnUiThread(() -> {
             if(this.mapView != null) {
@@ -296,10 +305,24 @@ public final class SecondScreen {
                 this.battleShown = true;
                 this.postBattle(snapshot);
             }
+            // The Addition time line needs every frame while an Addition runs
+            BattleSnapshot.AdditionTiming timing = null;
+            try {
+                timing = BattleSnapshot.sampleTiming();
+            } catch(final RuntimeException e) {
+                Log.w(TAG, "Addition timing unavailable", e);
+            }
+            final int key = timing == null ? Integer.MIN_VALUE : timing.frame() * 31 + java.util.Arrays.hashCode(timing.result());
+            if(key != this.lastTimingFrame) {
+                this.lastTimingFrame = key;
+                this.postTiming(timing);
+            }
             return;
         }
         if(this.battleShown) {
             this.battleShown = false;
+            this.lastTimingFrame = Integer.MIN_VALUE;
+            this.postTiming(null);
             this.postBattle(null);
         }
 

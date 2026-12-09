@@ -68,6 +68,8 @@ final class MapSampler {
     private record Chest(int objectIndex, int flag, String contents) { }
     record Stardust(float x, float y, float z, int flag, boolean anywhere) { }
     private static final int WHOLE_MAP_RADIUS = 1000;
+    /** Submap objects with at least this many model parts are drawn as characters */
+    private static final int PERSON_MIN_PARTS = 8;
 
     // Field cache, per loaded submap and camera
     private Submap cachedSubmap;
@@ -81,6 +83,7 @@ final class MapSampler {
     private int[] fieldPrimitiveIndices;
     private float[] fieldBounds;
     private int loggedAreaCut = -1;
+    private Submap loggedPeopleSubmap;
 
     // Ground art: the field's background picture laid onto the floor seen from above
     private static final int GROUND_MAX_DEPTH = 3;
@@ -266,6 +269,47 @@ final class MapSampler {
             }
         }
 
+        // Save point and other characters (submap objects with a jointed model: people; chests and props have few parts)
+        float[] savePoint = null;
+        if(smap.hasSavePoint()) {
+            final Vector3f pos = smap.getSavePointPos();
+            savePoint = new float[] {this.mapX(pos.x, pos.z), this.mapY(pos.x, pos.z)};
+        }
+        final float[] peopleXY = new float[smap.sobjs_800c6880.length * 2];
+        int peopleCount = 0;
+        for(int i = 1; i < smap.sobjs_800c6880.length; i++) {
+            final ScriptState<SubmapObject210> state = smap.sobjs_800c6880[i];
+            if(state == null || state.innerStruct_00 == null || state.innerStruct_00.hidden_128 || this.isChestObject(i)) {
+                continue;
+            }
+            final SubmapObject210 sobj = state.innerStruct_00;
+            if(sobj.model_00 == null || sobj.model_00.partCount_98 < PERSON_MIN_PARTS) {
+                continue;
+            }
+            final Vector3f pos = sobj.model_00.coord2_14.coord.transfer;
+            final float x = this.mapX(pos.x, pos.z);
+            final float y = this.mapY(pos.x, pos.z);
+            // Only those on or near the floor (scripts park unused actors far away)
+            if(x < this.fieldBounds[0] - 200 || x > this.fieldBounds[2] + 200 || y < this.fieldBounds[1] - 200 || y > this.fieldBounds[3] + 200) {
+                continue;
+            }
+            peopleXY[peopleCount * 2] = x;
+            peopleXY[peopleCount * 2 + 1] = y;
+            peopleCount++;
+        }
+
+        if(submap != this.loggedPeopleSubmap && scriptCount > 0) {
+            this.loggedPeopleSubmap = submap;
+            final StringBuilder parts = new StringBuilder();
+            for(int i = 1; i < smap.sobjs_800c6880.length; i++) {
+                final ScriptState<SubmapObject210> state = smap.sobjs_800c6880[i];
+                if(state != null && state.innerStruct_00 != null && state.innerStruct_00.model_00 != null) {
+                    parts.append(' ').append(i).append(':').append(state.innerStruct_00.model_00.partCount_98).append(state.innerStruct_00.hidden_128 ? "h" : "");
+                }
+            }
+            Log.i(TAG, "Objects (index:parts):" + parts + "; save point " + smap.hasSavePoint() + ", " + peopleCount + " character(s) shown");
+        }
+
         final float[] markers = java.util.Arrays.copyOf(markerXY, count * 2);
         final byte[] markerKinds = java.util.Arrays.copyOf(markerTypes, count);
         final String[] labels = java.util.Arrays.copyOf(markerLabels, count);
@@ -287,6 +331,8 @@ final class MapSampler {
         }
         final MapSnapshot snapshot = new MapSnapshot(MapSnapshot.Kind.FIELD, this.fieldPolygons, types, new float[0][], new float[0], new String[0],
             px, py, angle, playerVisible, markers, markerKinds, labels, minX, minY, maxX, maxY);
+        snapshot.savePoint = savePoint;
+        snapshot.people = java.util.Arrays.copyOf(peopleXY, peopleCount * 2);
         if(smap.submap instanceof final RetailSubmap retail) {
             try {
                 this.updateGround(retail, geometry);
@@ -575,6 +621,15 @@ final class MapSampler {
             this.meshTexs[this.meshCount + 1] = p[k * 3 + 1];
             this.meshCount += 2;
         }
+    }
+
+    private boolean isChestObject(final int objectIndex) {
+        for(final Chest chest : this.chests) {
+            if(chest.objectIndex == objectIndex) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void scanScripts(final Submap submap) {

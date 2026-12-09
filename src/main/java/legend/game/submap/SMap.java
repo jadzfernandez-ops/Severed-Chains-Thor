@@ -3067,6 +3067,16 @@ public class SMap extends EngineState<SMap> {
   public static boolean enableCollisionDebug;
 
   /** Read-only access for overlays such as the Android second-screen map */
+  /** Whether the current field has a save point (for the second-screen map) */
+  public boolean hasSavePoint() {
+    return this.hasSavePoint_800d5620;
+  }
+
+  /** The save point's world position; only meaningful while {@link #hasSavePoint()} */
+  public Vector3f getSavePointPos() {
+    return this.savePointPos_800d5622;
+  }
+
   public CollisionGeometry getCollisionGeometry() {
     return this.collisionGeometry_800cbe08;
   }

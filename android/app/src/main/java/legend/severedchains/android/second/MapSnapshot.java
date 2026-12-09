@@ -48,6 +48,9 @@ public final class MapSnapshot {
     public float[] groundTexs = new float[0];
     /** Field only: one exit per destination (x, y, direction x, direction y) and its area name (null = same area) */
     public float[] exits = new float[0];
+    /** Field only: the save point (x, y), or null; other characters standing in the field (x, y pairs) */
+    public float[] savePoint;
+    public float[] people = new float[0];
     public String[] exitNames = new String[0];
     public final float minX;
     public final float minY;

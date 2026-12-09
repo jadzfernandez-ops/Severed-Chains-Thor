@@ -81,6 +81,11 @@ final class MapView extends View {
     private final Paint star = fill(Color.rgb(130, 226, 255));
     private final Paint starEdge = stroke(Color.rgb(20, 60, 90), 2.5f);
     private final Paint markerShadow = fill(Color.argb(110, 0, 0, 0));
+    private final Paint person = fill(Color.rgb(250, 236, 210));
+    private final Paint personEdge = fill(Color.rgb(70, 50, 40));
+    private final Paint saveGlow = fill(Color.argb(90, 120, 220, 255));
+    private final Paint saveRing = stroke(Color.rgb(140, 230, 255), 5.0f);
+    private final Paint saveCore = fill(Color.WHITE);
     private final Paint player = fill(Color.rgb(235, 64, 52));
     private final Paint playerEdge = stroke(Color.WHITE, 4.0f);
     private final Paint playerRing = stroke(Color.argb(150, 255, 120, 100), 4.0f);
@@ -173,6 +178,15 @@ final class MapView extends View {
             this.drawField(canvas, s, ox, oy, scale);
         } else {
             this.drawWorld(canvas, s, ox, oy, scale);
+        }
+
+        if(s.kind == MapSnapshot.Kind.FIELD) {
+            for(int i = 0; i + 1 < s.people.length; i += 2) {
+                this.drawPerson(canvas, ox + s.people[i] * scale, oy + s.people[i + 1] * scale);
+            }
+            if(s.savePoint != null) {
+                this.drawSavePoint(canvas, ox + s.savePoint[0] * scale, oy + s.savePoint[1] * scale);
+            }
         }
 
         for(int i = 0; i < s.markerTypes.length; i++) {
@@ -324,6 +338,25 @@ final class MapView extends View {
             canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.bannerEdge);
             canvas.drawText(name, lx + 10.0f, ly + 28.0f, this.exitLabel);
         }
+    }
+
+    /** Another character in the field: a small pin */
+    private void drawPerson(final Canvas canvas, final float x, final float y) {
+        canvas.drawOval(x - 12.0f, y + 6.0f, x + 12.0f, y + 14.0f, this.markerShadow);
+        canvas.drawCircle(x, y, 11.0f, this.personEdge);
+        canvas.drawCircle(x, y, 8.0f, this.person);
+    }
+
+    /** The save point: a glowing ring with a tag */
+    private void drawSavePoint(final Canvas canvas, final float x, final float y) {
+        canvas.drawCircle(x, y, 30.0f, this.saveGlow);
+        canvas.drawCircle(x, y, 18.0f, this.saveRing);
+        canvas.drawCircle(x, y, 7.0f, this.saveCore);
+        final float tw = this.exitLabel.measureText("Save");
+        this.rect.set(x - tw / 2.0f - 10.0f, y + 26.0f, x + tw / 2.0f + 10.0f, y + 62.0f);
+        canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.banner);
+        canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.bannerEdge);
+        canvas.drawText("Save", x - tw / 2.0f, y + 53.0f, this.exitLabel);
     }
 
     private void drawFieldLegend(final Canvas canvas, final MapSnapshot s, final float legendSpace, final int lines, final boolean more) {

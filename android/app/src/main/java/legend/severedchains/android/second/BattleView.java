@@ -33,7 +33,18 @@ final class BattleView extends View {
     private final Paint pressEdge = stroke(Color.rgb(90, 60, 20), 2.0f);
     private final RectF rect = new RectF();
 
+    private final Paint timingPanel = fill(Color.argb(235, 12, 14, 22));
+    private final Paint window = fill(Color.rgb(236, 170, 60));
+    private final Paint windowHit = fill(Color.rgb(84, 196, 110));
+    private final Paint windowMiss = fill(Color.rgb(226, 82, 64));
+    private final Paint windowCounter = fill(Color.rgb(200, 110, 255));
+    private final Paint track = fill(Color.rgb(40, 44, 58));
+    private final Paint now = fill(Color.WHITE);
+    private final Paint pressNow = text(Color.rgb(255, 230, 120), 44.0f, true);
+    private final Paint elementDot = fill(Color.WHITE);
+
     private BattleSnapshot snapshot = BattleSnapshot.EMPTY;
+    private BattleSnapshot.AdditionTiming timing;
 
     BattleView(final Context context) {
         super(context);
@@ -41,6 +52,11 @@ final class BattleView extends View {
 
     void show(final BattleSnapshot snapshot) {
         this.snapshot = snapshot;
+        this.invalidate();
+    }
+
+    void showTiming(final BattleSnapshot.AdditionTiming timing) {
+        this.timing = timing;
         this.invalidate();
     }
 
@@ -94,11 +110,78 @@ final class BattleView extends View {
         canvas.drawText("ENEMIES", ex, ey + 26.0f, this.header);
         float y = ey + 44.0f;
         for(final BattleSnapshot.Fighter enemy : s.enemies) {
-            if(y + 96.0f > this.getHeight()) {
+            final float h = enemyHeight(enemy);
+            if(y + h > this.getHeight()) {
                 break;
             }
-            this.drawEnemy(canvas, enemy, ex, y, ew);
-            y += 108.0f;
+            this.drawEnemy(canvas, enemy, ex, y, ew, h);
+            y += h + 12.0f;
+        }
+
+        final BattleSnapshot.AdditionTiming t = this.timing;
+        if(t != null && t.lower().length > 0) {
+            this.drawTiming(canvas, t);
+        }
+    }
+
+    private static float enemyHeight(final BattleSnapshot.Fighter f) {
+        return 96.0f + (f.element() != null ? 34.0f : 0.0f) + (f.drops() != null ? 34.0f : 0.0f);
+    }
+
+    /**
+     * The running Addition as a time line: one block per press covering the frames the game accepts, a white line for
+     * now. Blocks turn green when hit, red when missed; counter-attack presses are purple.
+     */
+    private void drawTiming(final Canvas canvas, final BattleSnapshot.AdditionTiming t) {
+        final float pad = 28.0f;
+        final float panelH = 250.0f;
+        final float top = this.getHeight() - panelH - pad;
+        this.rect.set(pad, top, this.getWidth() - pad, top + panelH);
+        canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.timingPanel);
+        canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.cardEdge);
+        canvas.drawText("ADDITION TIMING", pad + 22.0f, top + 42.0f, this.header);
+
+        final int n = t.lower().length;
+        final int last = t.upper()[n - 1];
+        final int start = Math.max(0, t.lower()[0] - 24);
+        final int end = last + 8;
+        final float x0 = pad + 30.0f;
+        final float x1 = this.getWidth() - pad - 30.0f;
+        final float scale = (x1 - x0) / Math.max(1, end - start);
+        final float trackTop = top + 110.0f;
+        final float trackH = 70.0f;
+        this.rect.set(x0, trackTop, x1, trackTop + trackH);
+        canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.track);
+
+        int next = -1;
+        for(int i = 0; i < n; i++) {
+            if(next < 0 && t.result()[i] == 0) {
+                next = i;
+            }
+            final Paint colour = t.result()[i] > 0 ? this.windowHit : t.result()[i] < 0 ? this.windowMiss : t.counter()[i] ? this.windowCounter : this.window;
+            final float wx0 = x0 + (t.lower()[i] - start) * scale;
+            final float wx1 = x0 + (t.upper()[i] + 1 - start) * scale;
+            this.rect.set(wx0, trackTop + 6.0f, Math.max(wx0 + 6.0f, wx1), trackTop + trackH - 6.0f);
+            canvas.drawRoundRect(this.rect, 6.0f, 6.0f, colour);
+            final String number = String.valueOf(i + 1);
+            canvas.drawText(number, (wx0 + wx1) / 2.0f - this.small.measureText(number) / 2.0f, trackTop - 10.0f, this.small);
+        }
+
+        final float nowX = x0 + (Math.min(end, Math.max(start, t.frame())) - start) * scale;
+        canvas.drawRect(nowX - 3.0f, trackTop - 6.0f, nowX + 3.0f, trackTop + trackH + 6.0f, this.now);
+
+        // Say what to do: press now, or how long until the next window
+        if(next >= 0) {
+            final String what = t.counter()[next] ? "COUNTER" : "PRESS";
+            final String text;
+            if(t.frame() >= t.lower()[next] && t.frame() <= t.upper()[next]) {
+                text = what + "!";
+            } else if(t.frame() < t.lower()[next]) {
+                text = "Next: " + (next + 1) + " of " + n;
+            } else {
+                text = "";
+            }
+            canvas.drawText(text, x0, top + panelH - 22.0f, this.pressNow);
         }
     }
 
@@ -177,11 +260,27 @@ final class BattleView extends View {
         canvas.drawText(text, x + w - this.value.measureText(text), barY + barH / 2.0f + 9.0f, this.value);
     }
 
-    private void drawEnemy(final Canvas canvas, final BattleSnapshot.Fighter f, final float x, final float y, final float w) {
-        this.rect.set(x, y, x + w, y + 96.0f);
+    private void drawEnemy(final Canvas canvas, final BattleSnapshot.Fighter f, final float x, final float y, final float w, final float h) {
+        this.rect.set(x, y, x + w, y + h);
         canvas.drawRoundRect(this.rect, 14.0f, 14.0f, this.card);
         canvas.drawRoundRect(this.rect, 14.0f, 14.0f, f.turn() ? this.cardTurn : this.cardEdge);
         canvas.drawText(f.name(), x + 18.0f, y + 38.0f, this.small);
         this.drawBar(canvas, "HP", f.hp(), f.maxHp(), f.hp() * 4 <= f.maxHp() ? this.hpLow : this.hp, x + 18.0f, y + 46.0f, w - 36.0f, 46.0f);
+        float line = y + 96.0f + 24.0f;
+        if(f.element() != null) {
+            this.elementDot.setColor(f.elementColour());
+            canvas.drawCircle(x + 30.0f, line - 9.0f, 10.0f, this.elementDot);
+            final String text = f.element() + (f.weakness() != null ? "  \u00b7  weak to " + f.weakness() : "");
+            canvas.drawText(text, x + 50.0f, line, this.small);
+            line += 34.0f;
+        }
+        if(f.drops() != null) {
+            String text = "Drops " + f.drops();
+            // Long drop lists: shorten to the card
+            while(text.length() > 8 && this.small.measureText(text) > w - 36.0f) {
+                text = text.substring(0, text.length() - 2) + "\u2026";
+            }
+            canvas.drawText(text, x + 18.0f, line, this.small);
+        }
     }
 }
