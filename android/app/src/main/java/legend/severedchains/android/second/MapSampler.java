@@ -300,8 +300,9 @@ final class MapSampler {
                 snapshot.groundTexs = this.groundTexs;
             }
         }
-        this.addExits(snapshot, geometry, types, minX, minY, maxX, maxY);
-        final int area = submapId_800bd808;
+        // The area of the loaded cut: submapId_800bd808 only follows when the field loads its music, which cutscenes can skip
+        final int area = smap.submap instanceof final RetailSubmap retailCut ? RetailSubmap.areaOfCut(retailCut.cut) : submapId_800bd808;
+        this.addExits(snapshot, geometry, types, area, minX, minY, maxX, maxY);
         snapshot.title = area > 0 && area < submapNames_8011c108.length && !submapNames_8011c108[area].isEmpty() ? submapNames_8011c108[area] : null;
         return snapshot;
     }
@@ -367,7 +368,7 @@ final class MapSampler {
     }
 
     /** One arrow per exit destination, at the middle of its exit floor, pointing away from the map's centre */
-    private void addExits(final MapSnapshot snapshot, final CollisionGeometry geometry, final byte[] types,
+    private void addExits(final MapSnapshot snapshot, final CollisionGeometry geometry, final byte[] types, final int currentArea,
                           final float minX, final float minY, final float maxX, final float maxY) {
         final java.util.Map<Integer, float[]> sums = new java.util.LinkedHashMap<>();
         for(int i = 0; i < types.length; i++) {
@@ -413,7 +414,7 @@ final class MapSampler {
 
             // Bits 22-31 = destination cut; name it only when it leads to another area
             final int area = RetailSubmap.areaOfCut(entry.getKey() >>> 6);
-            names[n] = area > 0 && area < submapNames_8011c108.length && area != submapId_800bd808 && !submapNames_8011c108[area].isEmpty()
+            names[n] = area > 0 && area < submapNames_8011c108.length && area != currentArea && !submapNames_8011c108[area].isEmpty()
                 ? submapNames_8011c108[area] : null;
             n++;
         }
