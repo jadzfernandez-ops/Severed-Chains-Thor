@@ -442,6 +442,14 @@ public final class SecondScreen {
         final SecondScreenMode mode = this.showing ? mode() : SecondScreenMode.OFF;
         this.updateEglSurface();
 
+        // HD background export (asked for with an EXPORT file) needs the game's files: start it once the game runs
+        if(currentEngineState_8004dd04 != null) {
+            final legend.severedchains.android.HdBackgrounds hd = legend.severedchains.android.HdBackgrounds.get();
+            if(hd != null) {
+                hd.maybeExport();
+            }
+        }
+
         this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
         final boolean sceneTurbo = this.showing && this.sceneFrames > SCENE_TURBO_FRAMES && cutsceneTurboEnabled() && !Fmv.isPlaying;
         // Paused while a field menu is open: the menu covers the button on the lower screen

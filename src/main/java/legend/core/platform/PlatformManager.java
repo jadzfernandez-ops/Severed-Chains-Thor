@@ -169,6 +169,15 @@ public abstract class PlatformManager {
   /** Called when the screen fill setting changes */
   public void screenFillChanged() { }
 
+  /** Whether the anti-aliasing setting applies (multisampled render buffers; Android) */
+  public boolean hasAntiAliasing() { return false; }
+
+  /** Whether upscaled field backgrounds can be loaded (Android: a pack in files/hd-backgrounds) */
+  public boolean hasHdBackgrounds() { return false; }
+
+  /** Called when the anti-aliasing setting changes */
+  public void antiAliasingChanged() { }
+
   /** Whether this host can consume the desktop release/self-update channel. */
   public boolean supportsUpdateChecks() { return true; }
 }

@@ -11,4 +11,7 @@ public interface FrameBuffer {
 
   void delete();
   void bind();
+
+  /** Copies multisampled drawing into the attached textures; nothing to do for plain framebuffers */
+  default void resolve() { }
 }

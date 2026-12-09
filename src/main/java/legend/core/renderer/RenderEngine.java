@@ -246,7 +246,8 @@ public class RenderEngine {
       final ShaderUniformFloat bloomThreshold = shader.uniformFloat("bloom_threshold");
       final ShaderUniformFloat bloomRadius = shader.uniformFloat("bloom_radius");
       final ShaderUniformVec4 turnOrderBounds = shader.uniformVec4("turn_order_bounds");
-      return () -> new ShaderOptionsScreen(enableCrt, time, scanlinesOpacity, scanlinesWidth, grilleOpacity, resolution, pixelate, roll, rollSpeed, rollSize, rollVariation, distortIntensity, noiseOpacity, noiseSpeed, staticNoiseIntensity, aberration, brightness, discolour, warpAmount, vignetteIntensity, vignetteOpacity, bloomIntensity, bloomThreshold, bloomRadius, turnOrderBounds);
+      final ShaderUniformInt sceneLook = shader.uniformInt("sceneLook");
+      return () -> new ShaderOptionsScreen(enableCrt, time, scanlinesOpacity, scanlinesWidth, grilleOpacity, resolution, pixelate, roll, rollSpeed, rollSize, rollVariation, distortIntensity, noiseOpacity, noiseSpeed, staticNoiseIntensity, aberration, brightness, discolour, warpAmount, vignetteIntensity, vignetteOpacity, bloomIntensity, bloomThreshold, bloomRadius, turnOrderBounds, sceneLook);
     }
   );
 
@@ -679,6 +680,7 @@ public class RenderEngine {
           }
 
           this.renderBatch(this.mainBatch);
+          this.renderBuffers[this.renderBufferIndex].resolve();
         }
 
         this.api.wireframe(false);
@@ -696,6 +698,7 @@ public class RenderEngine {
 
         final boolean enableCrt = CONFIG.getConfig(SHADER_ENABLE_CRT_CONFIG.get());
         screenShaderOptions.enableCrt(enableCrt);
+        screenShaderOptions.sceneLook(this.sceneLook());
 
         if(enableCrt) {
           screenShaderOptions.enableCrt(true);
@@ -1255,6 +1258,24 @@ public class RenderEngine {
         System.err.println("Failed to save config");
       }
     }
+  }
+
+  /** The chosen look while playing (field, world map, battle); menus, the title screen and videos keep the original */
+  private SceneLook sceneLook() {
+    final SceneLook look;
+    try {
+      look = CONFIG.getConfig(legend.game.modding.coremod.CoreMod.SCENE_LOOK_CONFIG.get());
+    } catch(final RuntimeException e) {
+      return SceneLook.ORIGINAL;
+    }
+    if(look == null || legend.game.Menus.whichMenu_800bdc38 != legend.game.inventory.WhichMenu.NONE_0) {
+      return SceneLook.ORIGINAL;
+    }
+    final Object state = currentEngineState_8004dd04;
+    if(state instanceof legend.game.submap.SMap || state instanceof legend.game.wmap.WMap || state instanceof legend.game.combat.Battle) {
+      return look;
+    }
+    return SceneLook.ORIGINAL;
   }
 
   public void updateResolution() {

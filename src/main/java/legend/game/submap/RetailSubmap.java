@@ -181,6 +181,15 @@ public class RetailSubmap extends Submap {
   private Obj backgroundObj;
   private final MV backgroundTransforms = new MV();
   private Texture[] foregroundTextures;
+  /** Where each cut-out sits in the background (background pixels), for the HD copies */
+  private Rect4i[] foregroundPlaces;
+  /** Cut-outs drawn from an HD copy: drawn over their own area only, not the whole background */
+  private Rect4i[] hdForegroundPlaces;
+  /** The map's environment folder, e.g. DRGN21-123 (HD picture names) */
+  private String envKey;
+
+  /** Supplies HD copies of backgrounds and cut-outs; null where the platform has none */
+  public static volatile SubmapHdPictures hdPictures;
   private final Int2ObjectMap<Consumer<TextureBuilder>> sobjTextureOverrides = new Int2ObjectOpenHashMap<>();
 
   public RetailSubmap(final SMap smap, final int cut, final NewRootStruct newRoot, final Vector2f screenOffset, final CollisionGeometry collisionGeometry) {
@@ -769,6 +778,7 @@ public class RetailSubmap extends Submap {
 
   @Method(0x800e5330L)
   private void loadBackground(final String mapName, final List<FileData> files) {
+    this.envKey = mapName.replace('/', '-');
     this.envTextures = new Tim[files.size() - 3];
 
     //LAB_800e5374
@@ -915,6 +925,8 @@ public class RetailSubmap extends Submap {
     }
 
     this.foregroundTextures = event.foregrounds;
+    this.foregroundPlaces = new Rect4i[this.envForegroundTextureCount_800cb580];
+    this.hdForegroundPlaces = null;
 
     // Create one texture per foreground and position the foreground in the correct spot
     for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
@@ -952,6 +964,7 @@ public class RetailSubmap extends Submap {
         });
 
         this.foregroundTextures[i].data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, TextureDataType.UBYTE, data);
+        this.foregroundPlaces[i] = new Rect4i(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h);
 
         // The background under these cut-outs is never seen in game and is often filled with a flat key colour
         if(this.mapPicture != null) {
@@ -960,7 +973,170 @@ public class RetailSubmap extends Submap {
       }
     }
 
+    // Mods that supply their own background keep it; otherwise use HD copies where the pack has them
+    if(this.mapPicture != null) {
+      this.applyHdPictures();
+    }
+
     this.envTextures = null;
+  }
+
+  private void applyHdPictures() {
+    final SubmapHdPictures pictures = hdPictures;
+    if(pictures == null || this.envKey == null) {
+      return;
+    }
+    try {
+      final Boolean on = legend.core.GameEngine.CONFIG.getConfig(legend.game.modding.coremod.CoreMod.HD_BACKGROUNDS_CONFIG.get());
+      if(on != null && !on) {
+        return;
+      }
+    } catch(final RuntimeException ignored) { }
+
+    final SubmapHdPictures.Picture background = pictures.background(this.envKey, this.backgroundRect.w, this.backgroundRect.h);
+    if(background != null) {
+      this.backgroundTexture.delete();
+      this.backgroundTexture = hdTexture("Submap background (HD)", background);
+    }
+
+    int cutouts = 0;
+    for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
+      final Rect4i place = this.foregroundPlaces[i];
+      if(place == null || this.foregroundTextures[i] == null) {
+        continue;
+      }
+      final SubmapHdPictures.Picture picture = pictures.foreground(this.envKey, i, place.w, place.h);
+      if(picture == null) {
+        continue;
+      }
+      if(this.hdForegroundPlaces == null) {
+        this.hdForegroundPlaces = new Rect4i[this.envForegroundTextureCount_800cb580];
+      }
+      this.foregroundTextures[i].delete();
+      this.foregroundTextures[i] = hdTexture("Submap foreground " + i + " (HD)", picture);
+      this.hdForegroundPlaces[i] = place;
+      cutouts++;
+    }
+
+    if(background != null || cutouts > 0) {
+      LOGGER.info("Submap %s: HD background %s, %d of %d cut-outs", this.envKey, background != null ? background.width() / Math.max(1, this.backgroundRect.w) + "x" : "none", cutouts, this.envForegroundTextureCount_800cb580);
+    }
+  }
+
+  private static Texture hdTexture(final String name, final SubmapHdPictures.Picture picture) {
+    final Texture texture = Texture.create(name, builder -> {
+      builder.data(DirectBuffers.ints(picture.width() * picture.height()), picture.width(), picture.height());
+      builder.internalFormat(TextureInternalFormat.RGBA_8);
+      builder.dataFormat(TextureDataFormat.RGBA);
+      builder.dataType(TextureDataType.UBYTE);
+    });
+    texture.data(0, 0, picture.width(), picture.height(), TextureDataType.UBYTE, picture.rgba());
+    return texture;
+  }
+
+  /** A map's pictures as the game builds them (RGBA ints), for making HD copies outside the game */
+  public record EnvPictures(int width, int height, int[] background, int[][] foregrounds, Rect4i[] foregroundPlaces) { }
+
+  /**
+   * Builds the background and the cropped cut-outs of a map's environment folder (environment file, collision, TIMs)
+   * the same way {@link #prepareEnv} does, without loading the map. Null if the folder isn't a field map.
+   */
+  public static EnvPictures buildEnvPictures(final List<FileData> files) {
+    if(files == null || files.size() < 4) {
+      return null;
+    }
+    final EnvironmentFile env = new EnvironmentFile(files.get(0));
+    final Tim[] envTextures = new Tim[files.size() - 3];
+    for(int i = 0; i < envTextures.length; i++) {
+      envTextures[i] = new Tim(files.get(i + 3));
+    }
+
+    final int count = env.allTextureCount_14;
+    final int backgroundCount = env.backgroundTextureCount_15;
+    final Tim[] tims = new Tim[count];
+    final Rect4i[] rects = new Rect4i[count];
+    for(int i = 0; i < count; i++) {
+      final EnvironmentTextureMetrics24 metrics = env.environments_18[i];
+      for(final Tim texture : envTextures) {
+        final Rect4i bounds = texture.getImageRect();
+        final int tpX = (metrics.tpage_20 & 0b1111) * 64;
+        final int tpY = (metrics.tpage_20 & 0b10000) != 0 ? 256 : 0;
+        if(bounds.contains(tpX, tpY)) {
+          tims[i] = texture;
+          rects[i] = new Rect4i(metrics.textureOffsetX_10, metrics.textureOffsetY_12, metrics.vramPos_08.w, metrics.vramPos_08.h);
+          break;
+        }
+      }
+    }
+
+    final Rect4i backgroundRect = Rect4i.bound(rects);
+    if(backgroundRect.w <= 0 || backgroundRect.h <= 0) {
+      return null;
+    }
+    final int[] background = new int[backgroundRect.w * backgroundRect.h];
+    for(int i = 0; i < backgroundCount && i < count; i++) {
+      if(tims[i] == null) {
+        continue;
+      }
+      final EnvironmentTextureMetrics24 metrics = env.environments_18[i];
+      final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[i]);
+      final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[i])[0];
+      final Rect4i rect = rects[i];
+      final int[] data = texture.applyPalette(palette, new Rect4i(metrics.vramPos_08.x, metrics.vramPos_08.y, rect.w, rect.h));
+      blit(background, backgroundRect.w, backgroundRect.h, data, metrics.textureOffsetX_10 - backgroundRect.x, metrics.textureOffsetY_12 - backgroundRect.y, rect.w, rect.h);
+    }
+
+    final int foregroundCount = Math.max(0, count - backgroundCount);
+    final int[][] foregrounds = new int[foregroundCount][];
+    final Rect4i[] places = new Rect4i[foregroundCount];
+    for(int i = 0; i < foregroundCount; i++) {
+      final int index = backgroundCount + i;
+      if(tims[index] == null) {
+        continue;
+      }
+      final EnvironmentTextureMetrics24 metrics = env.environments_18[index];
+      final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[index]);
+      final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[index])[0];
+      final Rect4i applied = new Rect4i(metrics.vramPos_08.x, metrics.vramPos_08.y, rects[index].w, rects[index].h);
+      if(applied.right() > texture.rect.w) {
+        applied.w = texture.rect.w - applied.x;
+      }
+      if(applied.bottom() > texture.rect.h) {
+        applied.h = texture.rect.h - applied.y;
+      }
+      if(applied.w <= 0 || applied.h <= 0) {
+        continue;
+      }
+      foregrounds[i] = opaque(texture.applyPalette(palette, applied));
+      places[i] = new Rect4i(metrics.textureOffsetX_10 - backgroundRect.x, metrics.textureOffsetY_12 - backgroundRect.y, applied.w, applied.h);
+    }
+    return new EnvPictures(backgroundRect.w, backgroundRect.h, background, foregrounds, places);
+  }
+
+  /** Same alpha rule as prepareEnv: every non-zero texel is opaque */
+  private static int[] opaque(final int[] data) {
+    for(int n = 0; n < data.length; n++) {
+      if(data[n] != 0) {
+        data[n] |= 0xff << 24;
+      }
+    }
+    return data;
+  }
+
+  private static void blit(final int[] target, final int tw, final int th, final int[] data, final int x, final int y, final int w, final int h) {
+    opaque(data);
+    for(int row = 0; row < h; row++) {
+      final int ty = y + row;
+      if(ty < 0 || ty >= th) {
+        continue;
+      }
+      for(int col = 0; col < w; col++) {
+        final int tx = x + col;
+        if(tx >= 0 && tx < tw && row * w + col < data.length) {
+          target[ty * tw + tx] = data[row * w + col];
+        }
+      }
+    }
   }
 
   @Override
@@ -1397,12 +1573,23 @@ public class RetailSubmap extends Submap {
         final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
 
         if(metrics.obj == null) {
-          metrics.obj = new QuadBuilder("CutoutTexture (index " + i + ')')
-            .bpp(Bpp.BITS_24)
-            .pos(this.backgroundRect.x, this.backgroundRect.y, 0.0f)
-            .posSize(this.backgroundRect.w, this.backgroundRect.h)
-            .uvSize(1.0f, 1.0f)
-            .build();
+          final Rect4i hdPlace = this.hdForegroundPlaces != null ? this.hdForegroundPlaces[i] : null;
+          if(hdPlace != null) {
+            // HD cut-outs are cropped to their own area
+            metrics.obj = new QuadBuilder("CutoutTexture (index " + i + ", HD)")
+              .bpp(Bpp.BITS_24)
+              .pos(this.backgroundRect.x + hdPlace.x, this.backgroundRect.y + hdPlace.y, 0.0f)
+              .posSize(hdPlace.w, hdPlace.h)
+              .uvSize(1.0f, 1.0f)
+              .build();
+          } else {
+            metrics.obj = new QuadBuilder("CutoutTexture (index " + i + ')')
+              .bpp(Bpp.BITS_24)
+              .pos(this.backgroundRect.x, this.backgroundRect.y, 0.0f)
+              .posSize(this.backgroundRect.w, this.backgroundRect.h)
+              .uvSize(1.0f, 1.0f)
+              .build();
+          }
         }
 
         // This was causing a problem when moving left from the room before Zackwell. Not sure if this is a retail issue or SC-specific. GH#332

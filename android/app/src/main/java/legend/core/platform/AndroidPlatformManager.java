@@ -139,6 +139,17 @@ public final class AndroidPlatformManager extends PlatformManager {
         return legend.severedchains.android.second.SecondScreen.hasPresentationDisplay(context);
     }
 
+    @Override public boolean hasAntiAliasing() { return true; }
+
+    @Override
+    public boolean hasHdBackgrounds() { return true; }
+
+    @Override
+    public void antiAliasingChanged() {
+        // The render buffers are made again on the next frame, with the new sample count
+        runOnRenderThread(() -> legend.core.GameEngine.RENDERER.updateResolution());
+    }
+
     @Override
     public void screenFillChanged() {
         final AndroidWindow window = lastWindow;

@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         storage = new AndroidStoragePaths(this);
+        legend.game.submap.RetailSubmap.hdPictures = new HdBackgrounds(storage.root());
         storage.ensureLayout();
         System.setProperty("severed.chains.root", storage.root().getAbsolutePath());
         GamePaths.configure(storage.root().toPath());

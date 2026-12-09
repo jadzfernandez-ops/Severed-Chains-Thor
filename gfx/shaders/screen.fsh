@@ -44,6 +44,7 @@ uniform float bloom_intensity;
 uniform float bloom_threshold;
 uniform float bloom_radius;
 uniform vec4 turn_order_bounds;
+uniform int sceneLook; // 0 original, 1 soft, 2 crisp (SceneLook)
 
 // Performs bilinear filtering manually on a texture
 vec4 textureBilinear(sampler2D tex, vec2 uv) {
@@ -132,10 +133,63 @@ float vignette(vec2 uv) {
 	return pow(vignette, vignette_intensity * vignette_opacity);
 }
 
+float luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// Soft: light from bright, saturated, warm pixels (fires, lamps, sunsets) spills onto their surroundings. White text,
+// pale skies and grey stone stay out of it. Then a gentle colour grade and darker corners.
+vec3 lookSoft(vec2 uv, vec3 c) {
+  vec2 px = 1.0 / vec2(textureSize(screen, 0));
+  float scale = float(textureSize(screen, 0).y) / 1080.0;
+  vec3 glow = vec3(0.0);
+  float total = 0.0;
+  for(int ring = 1; ring <= 3; ring++) {
+    float r = float(ring) * 7.0 * scale;
+    float fall = 1.0 / float(ring);
+    for(int k = 0; k < 8; k++) {
+      float a = float(k) * 0.785398 + float(ring) * 0.39;
+      vec3 s = texture(screen, uv + vec2(cos(a), sin(a)) * r * px).rgb;
+      float mx = max(s.r, max(s.g, s.b));
+      float mn = min(s.r, min(s.g, s.b));
+      float sat = mx > 0.0 ? (mx - mn) / mx : 0.0;
+      float warm = clamp((s.r - s.b) * 2.0, 0.0, 1.0);
+      glow += s * smoothstep(0.55, 0.9, mx) * smoothstep(0.25, 0.6, sat) * warm * fall;
+      total += fall;
+    }
+  }
+  c += glow / total * 0.9;
+
+  float l = luma(c);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
+  c += vec3(0.025, 0.01, -0.02) * smoothstep(0.45, 1.0, l) + vec3(-0.01, 0.0, 0.02) * (1.0 - smoothstep(0.0, 0.35, l));
+  c = mix(vec3(luma(c)), c, 1.06);
+
+  vec2 d = uv - 0.5;
+  c *= 1.0 - smoothstep(0.12, 0.5, dot(d, d)) * 0.26;
+  return clamp(c, 0.0, 1.0);
+}
+
+// Crisp: a light unsharp mask, a little more contrast and colour
+vec3 lookCrisp(vec2 uv, vec3 c) {
+  vec2 px = 1.0 / vec2(textureSize(screen, 0));
+  vec3 blur = (texture(screen, uv + vec2(px.x, 0.0)).rgb + texture(screen, uv - vec2(px.x, 0.0)).rgb +
+               texture(screen, uv + vec2(0.0, px.y)).rgb + texture(screen, uv - vec2(0.0, px.y)).rgb) * 0.25;
+  c += (c - blur) * 0.45;
+  c = (c - 0.5) * 1.06 + 0.5;
+  c = mix(vec3(luma(c)), c, 1.12);
+  return clamp(c, 0.0, 1.0);
+}
+
 void main() {
   frag = vec4(texture(screen, vertUv).rgb, 1.0f);
 
   if(!enableCrt) {
+    if(sceneLook == 1) {
+      frag.rgb = lookSoft(vertUv, frag.rgb);
+    } else if(sceneLook == 2) {
+      frag.rgb = lookCrisp(vertUv, frag.rgb);
+    }
     return;
   }
 
