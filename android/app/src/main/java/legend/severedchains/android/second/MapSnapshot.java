@@ -42,6 +42,13 @@ public final class MapSnapshot {
     public int[] pointStardust = new int[0];
     /** World map: the continent's name */
     public String title;
+    /** Field only: the background picture and a mesh of the walkable floor (map coords + picture pixel coords), or null */
+    public android.graphics.Bitmap ground;
+    public float[] groundVerts = new float[0];
+    public float[] groundTexs = new float[0];
+    /** Field only: one exit per destination (x, y, direction x, direction y) and its area name (null = same area) */
+    public float[] exits = new float[0];
+    public String[] exitNames = new String[0];
     public final float minX;
     public final float minY;
     public final float maxX;

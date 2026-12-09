@@ -175,6 +175,8 @@ public class RetailSubmap extends Submap {
 
   private Tim[] envTextures;
   private Texture backgroundTexture;
+  /** CPU copy of the stitched background (ARGB) for overlays such as the Android second-screen map; null when a mod supplied it */
+  private int[] mapPicture;
   private Rect4i backgroundRect;
   private Obj backgroundObj;
   private final MV backgroundTransforms = new MV();
@@ -490,6 +492,8 @@ public class RetailSubmap extends Submap {
       this.backgroundTexture = null;
     }
 
+    this.mapPicture = null;
+
     for(int i = 0; i < this.foregroundTextures.length; i++) {
       if(this.foregroundTextures[i] != null) {
         this.foregroundTextures[i].delete();
@@ -799,6 +803,43 @@ public class RetailSubmap extends Submap {
     //LAB_800e671c
   }
 
+  /** Texture data is RGBA bytes (0xAABBGGRR as an int); the map picture is ARGB */
+  private void copyToMapPicture(final int[] data, final int x, final int y, final int w, final int h) {
+    final int pictureW = this.backgroundRect.w;
+    for(int row = 0; row < h; row++) {
+      final int ty = y + row;
+      if(ty < 0 || ty >= this.backgroundRect.h) {
+        continue;
+      }
+      for(int col = 0; col < w; col++) {
+        final int tx = x + col;
+        if(tx < 0 || tx >= pictureW || row * w + col >= data.length) {
+          continue;
+        }
+        final int c = data[row * w + col];
+        this.mapPicture[ty * pictureW + tx] = c & 0xff00ff00 | (c & 0xff) << 16 | c >>> 16 & 0xff;
+      }
+    }
+  }
+
+  /** @return the stitched background in ARGB (width = {@link #getBackgroundRect()}.w), or null when a mod supplied the background */
+  public int[] getMapPicture() {
+    return this.mapPicture;
+  }
+
+  public Rect4i getBackgroundRect() {
+    return this.backgroundRect;
+  }
+
+  /** Screen position of the background's top-left pixel, in the same space as GTE screen coordinates (see the triangle indicators) */
+  public float getBackgroundScreenX() {
+    return this.submapOffsetX_800cb560 + this.screenOffset.x + this.backgroundRect.x;
+  }
+
+  public float getBackgroundScreenY() {
+    return this.submapOffsetY_800cb564 + this.screenOffset.y + this.backgroundRect.y;
+  }
+
   /** We stitch all the backgrounds together and make every foreground the full size of the background so that no lines appear between pieces */
   @Override
   public void prepareEnv() {
@@ -833,9 +874,13 @@ public class RetailSubmap extends Submap {
     this.backgroundRect = Rect4i.bound(rects);
     final IntBuffer empty = DirectBuffers.ints(this.backgroundRect.w * this.backgroundRect.h);
 
+    this.mapPicture = null;
+
     if(event.background != null) {
       this.backgroundTexture = event.background;
     } else {
+      this.mapPicture = new int[this.backgroundRect.w * this.backgroundRect.h];
+
       this.backgroundTexture = Texture.create("Submap background", builder -> {
         builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
         builder.internalFormat(TextureInternalFormat.RGBA_8);
@@ -861,6 +906,7 @@ public class RetailSubmap extends Submap {
           }
 
           this.backgroundTexture.data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, TextureDataType.UBYTE, data);
+          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h);
         }
       }
     }

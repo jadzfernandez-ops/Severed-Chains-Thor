@@ -2,6 +2,7 @@ package legend.severedchains.android.second;
 
 import android.util.Log;
 import legend.core.IoHelper;
+import legend.core.gpu.Rect4i;
 import legend.core.gte.MV;
 import legend.core.platform.MapMarkers;
 import legend.game.scripting.ScriptFile;
@@ -26,7 +27,10 @@ import java.util.List;
 
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
+import static legend.core.GameEngine.GTE;
 import static legend.game.Graphics.GsGetLws;
+import static legend.game.Graphics.PopMatrix;
+import static legend.game.Graphics.PushMatrix;
 import static legend.game.Graphics.worldToScreenMatrix_800c3548;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.wmap.WmapStatics.directionalPathSegmentData_800f2248;
@@ -76,6 +80,26 @@ final class MapSampler {
     private float[][] fieldPolygons;
     private int[] fieldPrimitiveIndices;
     private float[] fieldBounds;
+
+    // Ground art: the field's background picture laid onto the floor seen from above
+    private static final int GROUND_MAX_DEPTH = 3;
+    private static final float GROUND_MAX_EDGE = 24.0f;
+    private static final int GROUND_MAX_FLOATS = 200_000;
+    private int[] groundSource;
+    private android.graphics.Bitmap groundPicture;
+    private float[] groundVerts = new float[0];
+    private float[] groundTexs = new float[0];
+    private CollisionGeometry groundGeometry;
+    private int groundPrimitiveCount = -1;
+    private final float[] groundKey = new float[6];
+    private final MV groundLw = new MV();
+    private final MV groundLs = new MV();
+    private final Vector3f groundWorld = new Vector3f();
+    private float groundOffsetX;
+    private float groundOffsetY;
+    private float[] meshVerts = new float[1024];
+    private float[] meshTexs = new float[1024];
+    private int meshCount;
     private List<Chest> chests = List.of();
     private List<Stardust> stardust = List.of();
 
@@ -262,6 +286,21 @@ final class MapSampler {
         }
         final MapSnapshot snapshot = new MapSnapshot(MapSnapshot.Kind.FIELD, this.fieldPolygons, types, new float[0][], new float[0], new String[0],
             px, py, angle, playerVisible, markers, markerKinds, labels, minX, minY, maxX, maxY);
+        if(smap.submap instanceof final RetailSubmap retail) {
+            try {
+                this.updateGround(retail, geometry);
+            } catch(final RuntimeException e) {
+                Log.w(TAG, "Ground picture unavailable", e);
+                this.groundPicture = null;
+                this.groundSource = null;
+            }
+            if(this.groundPicture != null) {
+                snapshot.ground = this.groundPicture;
+                snapshot.groundVerts = this.groundVerts;
+                snapshot.groundTexs = this.groundTexs;
+            }
+        }
+        this.addExits(snapshot, geometry, types, minX, minY, maxX, maxY);
         final int area = submapId_800bd808;
         snapshot.title = area > 0 && area < submapNames_8011c108.length && !submapNames_8011c108[area].isEmpty() ? submapNames_8011c108[area] : null;
         return snapshot;
@@ -325,6 +364,188 @@ final class MapSampler {
         this.fieldPolygons = polygons.toArray(new float[0][]);
         this.fieldPrimitiveIndices = indices.stream().mapToInt(Integer::intValue).toArray();
         this.fieldBounds = new float[] {minX, minY, maxX, maxY};
+    }
+
+    /** One arrow per exit destination, at the middle of its exit floor, pointing away from the map's centre */
+    private void addExits(final MapSnapshot snapshot, final CollisionGeometry geometry, final byte[] types,
+                          final float minX, final float minY, final float maxX, final float maxY) {
+        final java.util.Map<Integer, float[]> sums = new java.util.LinkedHashMap<>();
+        for(int i = 0; i < types.length; i++) {
+            if(types[i] != MapSnapshot.POLY_EXIT) {
+                continue;
+            }
+            final int info = geometry.getCollisionAndTransitionInfo(this.fieldPrimitiveIndices[i]);
+            final float[] poly = this.fieldPolygons[i];
+            float cx = 0.0f;
+            float cy = 0.0f;
+            for(int v = 0; v < poly.length; v += 2) {
+                cx += poly[v];
+                cy += poly[v + 1];
+            }
+            final float[] sum = sums.computeIfAbsent(info >>> 16, k -> new float[3]);
+            sum[0] += cx / (poly.length / 2);
+            sum[1] += cy / (poly.length / 2);
+            sum[2]++;
+        }
+
+        final float centreX = (minX + maxX) / 2.0f;
+        final float centreY = (minY + maxY) / 2.0f;
+        final float[] exits = new float[sums.size() * 4];
+        final String[] names = new String[sums.size()];
+        int n = 0;
+        for(final java.util.Map.Entry<Integer, float[]> entry : sums.entrySet()) {
+            final float x = entry.getValue()[0] / entry.getValue()[2];
+            final float y = entry.getValue()[1] / entry.getValue()[2];
+            float dx = x - centreX;
+            float dy = y - centreY;
+            final float length = (float)Math.hypot(dx, dy);
+            if(length > 0.001f) {
+                dx /= length;
+                dy /= length;
+            } else {
+                dx = 0.0f;
+                dy = -1.0f;
+            }
+            exits[n * 4] = x;
+            exits[n * 4 + 1] = y;
+            exits[n * 4 + 2] = dx;
+            exits[n * 4 + 3] = dy;
+
+            // Bits 22-31 = destination cut; name it only when it leads to another area
+            final int area = RetailSubmap.areaOfCut(entry.getKey() >>> 6);
+            names[n] = area > 0 && area < submapNames_8011c108.length && area != submapId_800bd808 && !submapNames_8011c108[area].isEmpty()
+                ? submapNames_8011c108[area] : null;
+            n++;
+        }
+        snapshot.exits = exits;
+        snapshot.exitNames = names;
+    }
+
+    /**
+     * Lays the background picture onto the floor: every walkable triangle is projected the way the game projects its
+     * triangle indicators (GTE with the collision model's local-to-screen matrix), and the picture's offset is taken
+     * off, which gives the picture pixel under each floor point. Big triangles are split so the picture doesn't warp.
+     */
+    private void updateGround(final RetailSubmap retail, final CollisionGeometry geometry) {
+        final int[] picture = retail.getMapPicture();
+        final Rect4i rect = retail.getBackgroundRect();
+        if(picture == null || rect == null || rect.w <= 0 || rect.h <= 0 || picture.length < rect.w * rect.h) {
+            this.groundPicture = null;
+            this.groundSource = null;
+            return;
+        }
+        if(picture != this.groundSource) {
+            this.groundSource = picture;
+            this.groundPicture = android.graphics.Bitmap.createBitmap(picture, rect.w, rect.h, android.graphics.Bitmap.Config.ARGB_8888);
+            this.groundGeometry = null;
+        }
+
+        GsGetLws(geometry.dobj2Ptr_20.coord2_04, this.groundLw, this.groundLs);
+        this.groundOffsetX = retail.getBackgroundScreenX();
+        this.groundOffsetY = retail.getBackgroundScreenY();
+
+        PushMatrix();
+        try {
+            GTE.setTransforms(this.groundLs);
+
+            // Rebuild only when the picture moved against the floor (scrolling, camera change) or the floor changed
+            GTE.perspectiveTransform(0.0f, 0.0f, 0.0f);
+            final float ax = GTE.getScreenX(2) - this.groundOffsetX;
+            final float ay = GTE.getScreenY(2) - this.groundOffsetY;
+            GTE.perspectiveTransform(1000.0f, 0.0f, 1000.0f);
+            final float bx = GTE.getScreenX(2) - this.groundOffsetX;
+            final float by = GTE.getScreenY(2) - this.groundOffsetY;
+            final float[] key = {ax, ay, bx, by, rect.w, rect.h};
+            boolean same = geometry == this.groundGeometry && geometry.primitiveCount_0c == this.groundPrimitiveCount;
+            for(int i = 0; same && i < key.length; i++) {
+                same = Math.abs(key[i] - this.groundKey[i]) < 0.25f;
+            }
+            if(same) {
+                return;
+            }
+            System.arraycopy(key, 0, this.groundKey, 0, key.length);
+            this.groundGeometry = geometry;
+            this.groundPrimitiveCount = geometry.primitiveCount_0c;
+
+            this.meshCount = 0;
+            final Vector3f[] v = new Vector3f[4];
+            for(int i = 0; i < geometry.primitiveCount_0c; i++) {
+                final CollisionPrimitiveInfo0c info = geometry.primitiveInfo_14[i];
+                if(!info.flatEnoughToWalkOn_01 || info.vertexCount_00 < 3) {
+                    continue;
+                }
+                final TmdObjTable1c.Primitive primitive = geometry.getPrimitiveForOffset(info.primitiveOffset_04);
+                final int packetOffset = info.primitiveOffset_04 - primitive.offset();
+                final int packetIndex = packetOffset / (primitive.width() + 4);
+                final int remainder = packetOffset % (primitive.width() + 4);
+                final byte[] packet = primitive.data()[packetIndex];
+                final int count = Math.min(4, info.vertexCount_00);
+                for(int k = 0; k < count; k++) {
+                    v[k] = geometry.verts_04[IoHelper.readUShort(packet, remainder + 2 + k * 2)];
+                }
+                this.groundTriangle(v[0], v[1], v[2], 0);
+                if(count == 4) {
+                    this.groundTriangle(v[1], v[3], v[2], 0); // strip order
+                }
+            }
+        } finally {
+            PopMatrix();
+        }
+
+        this.groundVerts = java.util.Arrays.copyOf(this.meshVerts, this.meshCount);
+        this.groundTexs = java.util.Arrays.copyOf(this.meshTexs, this.meshCount);
+        Log.i(TAG, "Ground picture " + rect.w + "x" + rect.h + ", " + this.meshCount / 6 + " triangles");
+    }
+
+    private final float[] groundProjected = new float[9];
+
+    /** @return false when a point lies behind the camera */
+    private boolean projectGround(final Vector3f a, final Vector3f b, final Vector3f c, final float[] out) {
+        final Vector3f[] points = {a, b, c};
+        for(int k = 0; k < 3; k++) {
+            GTE.perspectiveTransform(points[k]);
+            if(GTE.getScreenZ(3) <= 0.0f) {
+                return false;
+            }
+            out[k * 3] = GTE.getScreenX(2) - this.groundOffsetX;
+            out[k * 3 + 1] = GTE.getScreenY(2) - this.groundOffsetY;
+        }
+        return true;
+    }
+
+    private void groundTriangle(final Vector3f a, final Vector3f b, final Vector3f c, final int depth) {
+        final float[] p = this.groundProjected;
+        if(!this.projectGround(a, b, c, p)) {
+            return;
+        }
+        final float edge = (float)Math.max(Math.max(Math.hypot(p[0] - p[3], p[1] - p[4]), Math.hypot(p[3] - p[6], p[4] - p[7])),
+            Math.hypot(p[6] - p[0], p[7] - p[1]));
+        if(depth < GROUND_MAX_DEPTH && edge > GROUND_MAX_EDGE) {
+            final Vector3f ab = new Vector3f(a).add(b).mul(0.5f);
+            final Vector3f bc = new Vector3f(b).add(c).mul(0.5f);
+            final Vector3f ca = new Vector3f(c).add(a).mul(0.5f);
+            this.groundTriangle(a, ab, ca, depth + 1);
+            this.groundTriangle(ab, b, bc, depth + 1);
+            this.groundTriangle(ca, bc, c, depth + 1);
+            this.groundTriangle(ab, bc, ca, depth + 1);
+            return;
+        }
+        if(this.meshCount + 6 > GROUND_MAX_FLOATS) {
+            return;
+        }
+        if(this.meshCount + 6 > this.meshVerts.length) {
+            this.meshVerts = java.util.Arrays.copyOf(this.meshVerts, this.meshVerts.length * 2);
+            this.meshTexs = java.util.Arrays.copyOf(this.meshTexs, this.meshTexs.length * 2);
+        }
+        final Vector3f[] points = {a, b, c};
+        for(int k = 0; k < 3; k++) {
+            points[k].mul(this.groundLw, this.groundWorld).add(this.groundLw.transfer);
+            this.meshVerts[this.meshCount] = this.mapX(this.groundWorld.x, this.groundWorld.z);
+            this.meshVerts[this.meshCount + 1] = this.mapY(this.groundWorld.x, this.groundWorld.z);
+            this.meshTexs[this.meshCount] = p[k * 3];
+            this.meshTexs[this.meshCount + 1] = p[k * 3 + 1];
+            this.meshCount += 2;
+        }
     }
 
     private void scanScripts(final Submap submap) {

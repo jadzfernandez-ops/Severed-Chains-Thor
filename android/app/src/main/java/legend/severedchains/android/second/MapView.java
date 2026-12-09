@@ -3,6 +3,8 @@ package legend.severedchains.android.second;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -45,6 +47,14 @@ final class MapView extends View {
     private final Paint exit = fill(Color.rgb(96, 196, 128));
     private final Paint exitGlow = stroke(Color.argb(110, 96, 220, 140), 10.0f);
     private final Paint shop = fill(Color.rgb(232, 166, 80));
+    private final Paint groundPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private Bitmap groundBitmap;
+    private final Paint exitTint = fill(Color.argb(110, 96, 220, 140));
+    private final Paint shopTint = fill(Color.argb(100, 240, 170, 70));
+    private final Paint blockedTint = fill(Color.argb(150, 20, 18, 16));
+    private final Paint exitArrow = fill(Color.rgb(120, 236, 150));
+    private final Paint exitArrowEdge = stroke(Color.rgb(16, 60, 30), 3.0f);
+    private final Paint exitLabel = text(Color.rgb(200, 250, 210), 26.0f, Typeface.DEFAULT_BOLD);
 
     // World
     private final Paint landOuter = stroke(Color.argb(60, 104, 132, 82), 120.0f);
@@ -227,6 +237,7 @@ final class MapView extends View {
             }
         }
 
+        final boolean ground = s.ground != null && s.groundVerts.length >= 6;
         for(int i = 0; i < s.polygons.length; i++) {
             if(s.polygons[i].length < 6) {
                 continue;
@@ -236,14 +247,82 @@ final class MapView extends View {
                 case MapSnapshot.POLY_BLOCKED -> canvas.drawPath(this.scratch, this.blocked);
                 case MapSnapshot.POLY_EXIT -> {
                     canvas.drawPath(this.scratch, this.exitGlow);
-                    canvas.drawPath(this.scratch, this.exit);
+                    canvas.drawPath(this.scratch, ground ? this.floor : this.exit);
                 }
-                case MapSnapshot.POLY_SHOP -> canvas.drawPath(this.scratch, this.shop);
+                case MapSnapshot.POLY_SHOP -> canvas.drawPath(this.scratch, ground ? this.floor : this.shop);
                 default -> {
                     canvas.drawPath(this.scratch, this.floor);
                     canvas.drawPath(this.scratch, this.floorSeam); // hides hairline cracks between triangles
                 }
             }
+        }
+
+        if(!ground) {
+            this.drawExits(canvas, s, ox, oy, scale);
+            return;
+        }
+
+        // The field's own background picture, laid onto the floor as seen from above
+        if(s.ground != this.groundBitmap) {
+            this.groundBitmap = s.ground;
+            this.groundPaint.setShader(new BitmapShader(s.ground, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        }
+        canvas.save();
+        canvas.translate(ox, oy);
+        canvas.scale(scale, scale);
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, s.groundVerts.length, s.groundVerts, 0, s.groundTexs, 0,
+            null, 0, null, 0, 0, this.groundPaint);
+        canvas.restore();
+
+        // Exits, shops and blocked floor as tints over the picture
+        for(int i = 0; i < s.polygons.length; i++) {
+            if(s.polygons[i].length < 6) {
+                continue;
+            }
+            final Paint tint = switch(s.polygonTypes[i]) {
+                case MapSnapshot.POLY_EXIT -> this.exitTint;
+                case MapSnapshot.POLY_SHOP -> this.shopTint;
+                case MapSnapshot.POLY_BLOCKED -> this.blockedTint;
+                default -> null;
+            };
+            if(tint != null) {
+                this.tracePolygon(s.polygons[i], ox, oy, scale, 0.0f, 0.0f);
+                canvas.drawPath(this.scratch, tint);
+            }
+        }
+        this.drawExits(canvas, s, ox, oy, scale);
+    }
+
+    /** Arrow at each exit pointing out of the map, with the area it leads to when that's another area */
+    private void drawExits(final Canvas canvas, final MapSnapshot s, final float ox, final float oy, final float scale) {
+        for(int i = 0; i < s.exitNames.length; i++) {
+            final float x = ox + s.exits[i * 4] * scale;
+            final float y = oy + s.exits[i * 4 + 1] * scale;
+            final float dx = s.exits[i * 4 + 2];
+            final float dy = s.exits[i * 4 + 3];
+
+            this.scratch.reset();
+            this.scratch.moveTo(x + dx * 24.0f, y + dy * 24.0f);
+            this.scratch.lineTo(x - dy * 16.0f - dx * 8.0f, y + dx * 16.0f - dy * 8.0f);
+            this.scratch.lineTo(x - dx * 2.0f, y - dy * 2.0f);
+            this.scratch.lineTo(x + dy * 16.0f - dx * 8.0f, y - dx * 16.0f - dy * 8.0f);
+            this.scratch.close();
+            canvas.drawPath(this.scratch, this.exitArrow);
+            canvas.drawPath(this.scratch, this.exitArrowEdge);
+
+            final String name = s.exitNames[i];
+            if(name == null) {
+                continue;
+            }
+            final float tw = this.exitLabel.measureText(name);
+            float lx = x + dx * 44.0f - (dx < -0.3f ? tw + 20.0f : dx > 0.3f ? 0.0f : tw / 2.0f + 10.0f);
+            float ly = y + dy * 44.0f - 20.0f;
+            lx = Math.max(8.0f, Math.min(this.getWidth() - tw - 28.0f, lx));
+            ly = Math.max(8.0f, Math.min(this.getHeight() - 48.0f, ly));
+            this.rect.set(lx, ly, lx + tw + 20.0f, ly + 38.0f);
+            canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.banner);
+            canvas.drawRoundRect(this.rect, 10.0f, 10.0f, this.bannerEdge);
+            canvas.drawText(name, lx + 10.0f, ly + 28.0f, this.exitLabel);
         }
     }
 
