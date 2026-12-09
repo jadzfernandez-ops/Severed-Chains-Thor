@@ -306,7 +306,7 @@ public class RetailSubmap extends Submap {
   @Override
   public void loadMusicAndSounds() {
     final int oldSubmapId = submapId_800bd808;
-    submapId_800bd808 = this.cutToSubmap_800d610c[this.cut];
+    submapId_800bd808 = cutToSubmap_800d610c[this.cut];
 
     if(submapId_800bd808 != oldSubmapId) {
       stopAndResetSoundsAndSequences();
@@ -1782,7 +1782,16 @@ public class RetailSubmap extends Submap {
   };
 
   /** Maps submap cuts to their submap */
-  private final int[] cutToSubmap_800d610c = {
+  /** Area (submapNames_8011c108 index) of a submap cut, e.g. for the Android second-screen world map; -1 if out of range */
+  public static int areaOfCut(final int cut) {
+    return cut >= 0 && cut < cutToSubmap_800d610c.length ? cutToSubmap_800d610c[cut] : -1;
+  }
+
+  public static int cutCount() {
+    return cutToSubmap_800d610c.length;
+  }
+
+  private static final int[] cutToSubmap_800d610c = {
     1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6,

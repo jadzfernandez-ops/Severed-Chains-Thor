@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 
 import legend.core.platform.MapMarkers;
 import legend.core.platform.SecondScreenMode;
+import legend.game.combat.Battle;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.submap.SMap;
@@ -57,6 +58,7 @@ public final class SecondScreen {
     private final Consumer<Runnable> glQueue;
     private Presentation presentation;
     private MapView mapView;
+    private BattleView battleView;
     private TextureView menuView;
 
     // UI -> GL
@@ -73,6 +75,7 @@ public final class SecondScreen {
     private int frameCounter;
     private boolean lastMenuShownOnUi;
     private boolean lastMenuOpen;
+    private boolean battleShown;
     private int menuErrorLogs;
 
     public SecondScreen(final Activity activity, final Consumer<Runnable> glQueue) {
@@ -114,6 +117,9 @@ public final class SecondScreen {
                 SecondScreen.this.mapView = new MapView(this.getContext());
                 root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 root.addView(SecondScreen.this.mapView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                SecondScreen.this.battleView = new BattleView(this.getContext());
+                SecondScreen.this.battleView.setVisibility(android.view.View.GONE);
+                root.addView(SecondScreen.this.battleView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 this.setContentView(root);
             }
         };
@@ -135,6 +141,7 @@ public final class SecondScreen {
         this.presentation.dismiss(); // onSurfaceTextureDestroyed releases the EGL surface on the GL thread first
         this.presentation = null;
         this.mapView = null;
+        this.battleView = null;
         this.menuView = null;
     }
 
@@ -183,6 +190,19 @@ public final class SecondScreen {
         this.activity.runOnUiThread(() -> {
             if(this.mapView != null) {
                 this.mapView.show(snapshot);
+            }
+        });
+    }
+
+    private void postBattle(final BattleSnapshot snapshot) {
+        this.activity.runOnUiThread(() -> {
+            if(this.battleView != null) {
+                if(snapshot == null) {
+                    this.battleView.setVisibility(android.view.View.GONE);
+                } else {
+                    this.battleView.show(snapshot);
+                    this.battleView.setVisibility(android.view.View.VISIBLE);
+                }
             }
         });
     }
@@ -259,6 +279,28 @@ public final class SecondScreen {
             this.menuActive = menu;
             this.lastMenuShownOnUi = menu;
             this.postMenuShown(menu);
+        }
+
+        // Battles: party and enemy panel instead of the map
+        final boolean battle = mode != SecondScreenMode.OFF && currentEngineState_8004dd04 instanceof Battle;
+        if(battle) {
+            if(++this.frameCounter >= MAP_SAMPLE_INTERVAL || !this.battleShown) {
+                this.frameCounter = 0;
+                BattleSnapshot snapshot;
+                try {
+                    snapshot = BattleSnapshot.sample((Battle)currentEngineState_8004dd04);
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Battle sampling failed", e);
+                    snapshot = BattleSnapshot.EMPTY;
+                }
+                this.battleShown = true;
+                this.postBattle(snapshot);
+            }
+            return;
+        }
+        if(this.battleShown) {
+            this.battleShown = false;
+            this.postBattle(null);
         }
 
         if(mode != SecondScreenMode.OFF && !menu && ++this.frameCounter >= MAP_SAMPLE_INTERVAL) {

@@ -36,6 +36,12 @@ public final class MapSnapshot {
     public final byte[] markerTypes;
     /** What each marker gives (item name, or "Stardust"); the legend lists them with the marker's number */
     public final String[] markerLabels;
+    /** World map, per point: services bits (save point, inn, clinic, weapon shop, item shop), chests and Stardust left (-1 = unknown yet) */
+    public int[] pointServices = new int[0];
+    public int[] pointChests = new int[0];
+    public int[] pointStardust = new int[0];
+    /** World map: the continent's name */
+    public String title;
     public final float minX;
     public final float minY;
     public final float maxX;

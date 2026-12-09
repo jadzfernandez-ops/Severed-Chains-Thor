@@ -8,6 +8,7 @@ import legend.game.scripting.ScriptFile;
 import legend.game.scripting.ScriptState;
 import legend.game.submap.CollisionGeometry;
 import legend.game.submap.CollisionPrimitiveInfo0c;
+import legend.game.submap.RetailSubmap;
 import legend.game.submap.SMap;
 import legend.game.submap.Submap;
 import legend.game.submap.SubmapObject;
@@ -33,6 +34,9 @@ import static legend.game.wmap.WmapStatics.locations_800f0e34;
 import static legend.game.wmap.WmapStatics.pathDotPosArr_800f591c;
 import static legend.game.wmap.WmapStatics.pathSegmentLengths_800f5810;
 import static legend.game.wmap.WmapStatics.places_800f0234;
+import static legend.game.SItem.worldMapNames_8011c1ec;
+import static legend.game.SItem.submapNames_8011c108;
+import static legend.game.Scus94491BpeSegment_800b.submapId_800bd808;
 
 /**
  * Reads the field (submap) or world map state on the game thread and turns it into a {@link MapSnapshot}.
@@ -58,7 +62,7 @@ final class MapSampler {
     private static final String TAG = "SecondScreenMap";
 
     private record Chest(int objectIndex, int flag, String contents) { }
-    private record Stardust(float x, float y, float z, int flag, boolean anywhere) { }
+    record Stardust(float x, float y, float z, int flag, boolean anywhere) { }
     private static final int WHOLE_MAP_RADIUS = 1000;
 
     // Field cache, per loaded submap and camera
@@ -83,6 +87,8 @@ final class MapSampler {
     private float[][] worldLines;
     private float[] worldPoints;
     private String[] worldNames;
+    private int[] worldServices;
+    private int[] worldAreas;
     private float[] worldBounds;
 
     private float rightX;
@@ -254,11 +260,14 @@ final class MapSampler {
             minY = Math.min(minY, markers[i * 2 + 1]);
             maxY = Math.max(maxY, markers[i * 2 + 1]);
         }
-        return new MapSnapshot(MapSnapshot.Kind.FIELD, this.fieldPolygons, types, new float[0][], new float[0], new String[0],
+        final MapSnapshot snapshot = new MapSnapshot(MapSnapshot.Kind.FIELD, this.fieldPolygons, types, new float[0][], new float[0], new String[0],
             px, py, angle, playerVisible, markers, markerKinds, labels, minX, minY, maxX, maxY);
+        final int area = submapId_800bd808;
+        snapshot.title = area > 0 && area < submapNames_8011c108.length && !submapNames_8011c108[area].isEmpty() ? submapNames_8011c108[area] : null;
+        return snapshot;
     }
 
-    private static boolean isChestOpened(final int flag) {
+    static boolean isChestOpened(final int flag) {
         final int[] flags = gameState_800babc8.chestFlags_1c4;
         final int word = flag >>> 5;
         return word < flags.length && (flags[word] & 1 << (flag & 0x1f)) != 0;
@@ -353,7 +362,7 @@ final class MapSampler {
     }
 
     /** Name of what scriptGiveChestContents gives for this ID */
-    private static String contentsName(final int id) {
+    static String contentsName(final int id) {
         try {
             return switch(id) {
                 case 0xfb -> "20 Gold";
@@ -387,7 +396,10 @@ final class MapSampler {
     }
 
     private static int[] words(final ScriptFile script) {
-        final byte[] data = script.data;
+        return words(script.data);
+    }
+
+    static int[] words(final byte[] data) {
         final int[] words = new int[data.length / 4];
         for(int i = 0; i < words.length; i++) {
             words[i] = data[i * 4] & 0xff | (data[i * 4 + 1] & 0xff) << 8 | (data[i * 4 + 2] & 0xff) << 16 | (data[i * 4 + 3] & 0xff) << 24;
@@ -430,7 +442,7 @@ final class MapSampler {
     }
 
     /** Item and chest-opened bit of a treasure chest script ({item, flag}), or null if this is no treasure chest */
-    private static int[] chestInfo(final int[] words) {
+    static int[] chestInfo(final int[] words) {
         for(int i = 0; i < words.length - 1; i++) {
             if(words[i] != OP_GIVE_CHEST) {
                 continue;
@@ -456,7 +468,7 @@ final class MapSampler {
      * column. Rows with a Stardust flag become markers; a whole-map radius means "somewhere on this map".
      * Checked on all four discs: 46 of the 50 Stardust (the other 4 are given by events).
      */
-    private static void readStardustTable(final int[] words, final java.util.Map<Integer, Stardust> out) {
+    static void readStardustTable(final int[] words, final java.util.Map<Integer, Stardust> out) {
         boolean usesStardust = false;
         for(final int word : words) {
             if(word == PARAM_VAR19) {
@@ -544,15 +556,33 @@ final class MapSampler {
         final float px = this.mapX(pos.x, pos.z);
         final float py = this.mapY(pos.x, pos.z);
         final float[] b = this.worldBounds;
-        return new MapSnapshot(MapSnapshot.Kind.WORLD, new float[0][], new byte[0], this.worldLines, this.worldPoints, this.worldNames,
+
+        final int[] chestsLeft = new int[this.worldAreas.length];
+        final int[] stardustLeft = new int[this.worldAreas.length];
+        for(int i = 0; i < this.worldAreas.length; i++) {
+            final int[] left = AreaTreasure.remaining(this.worldAreas[i]);
+            chestsLeft[i] = left != null ? left[0] : -1;
+            stardustLeft[i] = left != null ? left[1] : -1;
+        }
+        final int continent = wmap.mapState_800c6798.continent_00.continentNum;
+        final String title = continent >= 0 && continent < worldMapNames_8011c1ec.length ? worldMapNames_8011c1ec[continent] : null;
+
+        final MapSnapshot snapshot = new MapSnapshot(MapSnapshot.Kind.WORLD, new float[0][], new byte[0], this.worldLines, this.worldPoints, this.worldNames,
             px, py, 0.0f, true, new float[0], new byte[0], new String[0],
             Math.min(b[0], px), Math.min(b[1], py), Math.max(b[2], px), Math.max(b[3], py));
+        snapshot.pointServices = this.worldServices;
+        snapshot.pointChests = chestsLeft;
+        snapshot.pointStardust = stardustLeft;
+        snapshot.title = title;
+        return snapshot;
     }
 
     private void buildWorld(final boolean[] shown) {
         final List<float[]> lines = new ArrayList<>();
         final List<Float> points = new ArrayList<>();
         final List<String> names = new ArrayList<>();
+        final List<Integer> services = new ArrayList<>();
+        final List<Integer> areas = new ArrayList<>();
         final boolean[] pathDone = new boolean[pathDotPosArr_800f591c.length];
         float minX = Float.POSITIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
@@ -594,7 +624,10 @@ final class MapSampler {
             points.add(this.mapX(at.x, at.z));
             points.add(this.mapY(at.x, at.z));
             final int place = location.placeIndex_02;
-            names.add(place >= 0 && place < places_800f0234.length ? places_800f0234[place].name_00 : null);
+            final boolean validPlace = place >= 0 && place < places_800f0234.length;
+            names.add(validPlace && places_800f0234[place].name_00 != null ? places_800f0234[place].name_00.replace('\n', ' ').replaceAll(" +", " ").trim() : null);
+            services.add(validPlace ? places_800f0234[place].servicesFlag_05 : 0);
+            areas.add(RetailSubmap.areaOfCut(location.submapCutTo_08));
         }
 
         this.worldLines = lines.toArray(new float[0][]);
@@ -603,6 +636,8 @@ final class MapSampler {
             this.worldPoints[i] = points.get(i);
         }
         this.worldNames = names.toArray(new String[0]);
+        this.worldServices = services.stream().mapToInt(Integer::intValue).toArray();
+        this.worldAreas = areas.stream().mapToInt(Integer::intValue).toArray();
         this.worldBounds = minX <= maxX ? new float[] {minX, minY, maxX, maxY} : new float[] {-1, -1, 1, 1};
     }
 }
