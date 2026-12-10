@@ -484,10 +484,13 @@ public final class SecondScreen {
 
         final boolean menuOpen = fieldMenuOpen();
         final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && menuOpen && api.hasFrozenPicture();
+        // A moved menu keeps the original 4:3 shape (2D Widescreen Mode = Expanded would widen it to the top screen's shape,
+        // leaving wide black bands on the nearly square lower screen); the top screen shows the kept picture meanwhile
+        RENDERER.setNarrowMenu(menu);
         if(menu) {
             api.present(stretch, true);
-            // The menu covers the 2D layer's width: wider than 4:3 with 2D Widescreen Mode = Expanded
-            final float aspect = Math.min(RENDERER.getMenuWidth() / RENDERER.getNativeHeight(), (float)RENDERER.getRenderWidth() / RENDERER.getRenderHeight());
+            // The whole render picture holds the native 2D layer, stretched: shown at the native shape
+            final float aspect = (float)RENDERER.getNativeWidth() / RENDERER.getNativeHeight();
             // Shops: the menu moves to the top and the shop helper fills the space below it
             if(++this.shopCounter >= MAP_SAMPLE_INTERVAL || !this.shopShown) {
                 this.shopCounter = 0;
@@ -503,7 +506,7 @@ public final class SecondScreen {
                     this.postShop(shop, Math.min(this.menuHeight, Math.round(this.menuWidth / aspect)));
                 }
             }
-            final String error = api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect, this.shopShown);
+            final String error = api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, 0.0f, aspect, this.shopShown);
             if(error != null && this.menuErrorLogs < 10) {
                 this.menuErrorLogs++;
                 Log.w(TAG, "Menu copy to the lower screen failed: " + error);

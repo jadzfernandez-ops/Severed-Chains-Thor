@@ -395,6 +395,23 @@ public class RenderEngine {
     return this.mainBatch.getNativeWidth() + 2.0f * Math.max(0.0f, this.mainBatch.widescreenOrthoOffsetX);
   }
 
+  private boolean narrowMenu;
+
+  /** True while a menu is drawn for another, narrower screen: the 2D layer keeps its original 4:3 width, stretched over the render size */
+  public boolean isNarrowMenu() {
+    return this.narrowMenu;
+  }
+
+  public void setNarrowMenu(final boolean narrow) {
+    if(this.narrowMenu != narrow) {
+      this.narrowMenu = narrow;
+      this.mainBatch.updateProjections();
+      for(int i = 0; i < this.batches.size(); i++) {
+        this.batches.get(i).updateProjections();
+      }
+    }
+  }
+
   public int getNativeWidth() {
     return this.mainBatch.getNativeWidth();
   }

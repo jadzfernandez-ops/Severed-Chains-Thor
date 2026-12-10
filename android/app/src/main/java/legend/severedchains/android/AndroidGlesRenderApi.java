@@ -176,7 +176,11 @@ public final class AndroidGlesRenderApi implements RenderApi {
      * part (the 2D menu area) and fitted with black bars; {@code alignTop} puts it at the top instead of the middle.
      * GL thread; restores the current surfaces afterwards.
      */
-    public String presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect, final boolean alignTop) {
+    /**
+     * Copies the host picture to another window surface. {@code cropAspect} > 0 keeps only the middle part of that shape (in host
+     * pixels); {@code displayAspect} > 0 shows the (cropped) picture at that shape instead of its pixel shape.
+     */
+    public String presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect, final float displayAspect, final boolean alignTop) {
         if(!this.created || this.hostFbo == 0 || target == null || width <= 0 || height <= 0) {
             return "not ready";
         }
@@ -197,9 +201,9 @@ public final class AndroidGlesRenderApi implements RenderApi {
             sw = Math.min(this.hostWidth, Math.round(this.hostHeight * cropAspect));
             sx0 = (this.hostWidth - sw) / 2;
         }
-        final float scale = Math.min((float)width / sw, (float)height / this.hostHeight);
-        final int dw = Math.round(sw * scale);
-        final int dh = Math.round(this.hostHeight * scale);
+        final float shape = displayAspect > 0.0f ? displayAspect : (float)sw / this.hostHeight;
+        final int dw = Math.min(width, Math.round(height * shape));
+        final int dh = Math.min(height, Math.round(dw / shape));
         final int dx = (width - dw) / 2;
         final int dy = alignTop ? height - dh : (height - dh) / 2; // GL rows count from the bottom
 
