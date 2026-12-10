@@ -37,6 +37,11 @@ public class CharacterSpellInfo {
     }
   }
 
+  /** Read-only view of what unlocks this spell (second screen) */
+  public List<SpellUnlockCriterion> getUnlockCriteria() {
+    return java.util.Collections.unmodifiableList(this.unlockCriteria);
+  }
+
   public UnlockState getUnlockState() {
     return this.unlockState;
   }

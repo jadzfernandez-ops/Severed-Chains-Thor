@@ -7,6 +7,11 @@ public class AdditionLevelUnlockCriterion implements AdditionUnlockCriterion {
     this.level = level;
   }
 
+  /** Character level that unlocks the addition */
+  public int level() {
+    return this.level;
+  }
+
   @Override
   public boolean isUnlocked(final CharacterData2c character, final CharacterAdditionInfo additionInfo) {
     return character.level_12 >= this.level;

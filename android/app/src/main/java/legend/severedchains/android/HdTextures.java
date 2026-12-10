@@ -151,11 +151,56 @@ public final class HdTextures implements HdVram.Pictures {
         } catch(final RuntimeException e) {
             Log.w(TAG, "Menu textures could not be exported", e);
         }
+        pictures += this.exportBattleUi();
         pictures += this.exportProps();
         Log.i(TAG, "Export done: " + tims + " textures, " + pictures + " pictures, in " + this.export);
         if(!trigger.delete()) {
             Log.w(TAG, "Could not remove " + trigger);
         }
+    }
+
+    /** Battle HUD sheet (DRGN0/4113, palettes from all its files) and every battle effect TIM (DRGN0/4114/3, 4115..5694) */
+    private int exportBattleUi() {
+        int hud = 0;
+        try {
+            final List<FileData> files = folder(4113);
+            if(files != null && !files.isEmpty() && files.get(0).hasVirtualSize()) {
+                final Tim sheet = new Tim(files.get(0));
+                hud = this.exportImage(sheet.getBpp(), 64, 256, HdVram.words(sheet.getImageData(), 64 * 256),
+                    legend.game.combat.Battle.battleHudPalettes(files, sheet.getBpp()));
+            }
+        } catch(final RuntimeException e) {
+            Log.w(TAG, "Battle HUD could not be exported", e);
+        }
+        Log.i(TAG, "Export: battle HUD done, " + hud + " pictures");
+
+        int effects = 0;
+        int textures = 0;
+        final List<String> paths = new ArrayList<>();
+        paths.add("SECT/DRGN0.BIN/4114/3");
+        for(int index = 4115; index < WORLD_SHARED; index++) {
+            paths.add("SECT/DRGN0.BIN/" + index);
+        }
+        for(final String path : paths) {
+            final List<FileData> files;
+            try {
+                if(!Loader.isDirectory(path)) {
+                    continue;
+                }
+                files = Loader.loadDirectorySync(path);
+            } catch(final RuntimeException e) {
+                continue;
+            }
+            for(final FileData file : files) {
+                final int n = this.exportTim(file);
+                if(n > 0) {
+                    textures++;
+                    effects += n;
+                }
+            }
+        }
+        Log.i(TAG, "Export: battle effects done, " + textures + " textures, " + effects + " pictures");
+        return hud + effects;
     }
 
     /**
@@ -289,10 +334,20 @@ public final class HdTextures implements HdVram.Pictures {
                 return 0;
             }
             final int[] image = HdVram.words(tim.getImageData(), rect.w * rect.h);
-            final long imageHash = HdVram.hash(image);
-            final int width = rect.w * bpp.widthDivisor;
             final List<HdVram.Palette> palettes = bpp == Bpp.BITS_15 ? List.of(new HdVram.Palette(-1, -1, new int[0])) :
                 HdVram.palettes(bpp, tim.getClutRect(), HdVram.words(tim.getClutData(), tim.getClutRect().w * tim.getClutRect().h));
+            return this.exportImage(bpp, rect.w, rect.h, image, palettes);
+        } catch(final RuntimeException e) {
+            Log.w(TAG, "Texture could not be exported", e);
+            return 0;
+        }
+    }
+
+    /** One PNG per palette of an image ({@code vramWidth} halfwords wide), named like the game looks them up */
+    private int exportImage(final Bpp bpp, final int vramWidth, final int height, final int[] image, final List<HdVram.Palette> palettes) {
+        try {
+            final long imageHash = HdVram.hash(image);
+            final int width = vramWidth * bpp.widthDivisor;
             int written = 0;
             for(final HdVram.Palette palette : palettes) {
                 final String key = HdVram.key(imageHash, bpp == Bpp.BITS_15 ? 0 : HdVram.hash(palette.colours()), bpp);
@@ -300,7 +355,7 @@ public final class HdTextures implements HdVram.Pictures {
                 if(out.isFile()) {
                     continue;
                 }
-                final int[] rgba = HdVram.decode(bpp, rect.w, rect.h, image, palette.colours());
+                final int[] rgba = HdVram.decode(bpp, vramWidth, height, image, palette.colours());
                 // A palette that leaves the whole picture clear is unused
                 boolean visible = false;
                 for(final int c : rgba) {
@@ -312,7 +367,7 @@ public final class HdTextures implements HdVram.Pictures {
                 if(!visible) {
                     continue;
                 }
-                HdBackgrounds.write(out, rgba, width, rect.h);
+                HdBackgrounds.write(out, rgba, width, height);
                 written++;
             }
             return written;

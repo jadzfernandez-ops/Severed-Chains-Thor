@@ -76,6 +76,7 @@ public final class SecondScreen {
     private PartyView partyView;
     private CollectionView collectionView;
     private BestiaryView bestiaryView;
+    private SkillsView skillsView;
     private TurboButton turboButton;
     private static final String PREFS = "second_screen";
     private static final String PREF_TAB = "tab";
@@ -153,6 +154,7 @@ public final class SecondScreen {
                 SecondScreen.this.partyView = new PartyView(this.getContext());
                 SecondScreen.this.collectionView = new CollectionView(this.getContext());
                 SecondScreen.this.bestiaryView = new BestiaryView(this.getContext());
+                SecondScreen.this.skillsView = new SkillsView(this.getContext());
                 SecondScreen.this.turboButton = new TurboButton(this.getContext(), on -> SecondScreen.this.turboTapped = on);
                 SecondScreen.this.tabBar = new TabBar(this.getContext(), SecondScreen.this.selectedTab, SecondScreen.this::pickTab);
                 root.addView(SecondScreen.this.menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -169,9 +171,11 @@ public final class SecondScreen {
                 pages.addView(SecondScreen.this.partyView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 pages.addView(SecondScreen.this.collectionView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 pages.addView(SecondScreen.this.bestiaryView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                pages.addView(SecondScreen.this.skillsView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 SecondScreen.this.partyView.setVisibility(android.view.View.GONE);
                 SecondScreen.this.collectionView.setVisibility(android.view.View.GONE);
                 SecondScreen.this.bestiaryView.setVisibility(android.view.View.GONE);
+                SecondScreen.this.skillsView.setVisibility(android.view.View.GONE);
                 column.addView(pages, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
                 SecondScreen.this.content = column;
                 root.addView(column, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -212,6 +216,7 @@ public final class SecondScreen {
         this.partyView = null;
         this.collectionView = null;
         this.bestiaryView = null;
+        this.skillsView = null;
         this.turboButton = null;
         this.turboTapped = false;
     }
@@ -326,8 +331,17 @@ public final class SecondScreen {
             this.partyView.setVisibility(page == TabBar.PARTY ? android.view.View.VISIBLE : android.view.View.GONE);
             this.collectionView.setVisibility(page == TabBar.COLLECTION ? android.view.View.VISIBLE : android.view.View.GONE);
             this.bestiaryView.setVisibility(page == TabBar.BESTIARY ? android.view.View.VISIBLE : android.view.View.GONE);
+            this.skillsView.setVisibility(page == TabBar.SKILLS ? android.view.View.VISIBLE : android.view.View.GONE);
             if(auto) {
                 this.tabBar.setAutoShows(page);
+            }
+        });
+    }
+
+    private void postSkills(final SkillsSnapshot snapshot) {
+        this.activity.runOnUiThread(() -> {
+            if(this.skillsView != null) {
+                this.skillsView.show(snapshot);
             }
         });
     }
@@ -598,6 +612,17 @@ public final class SecondScreen {
                     this.postParty(PartySnapshot.sample());
                 } catch(final RuntimeException e) {
                     Log.w(TAG, "Party sampling failed", e);
+                }
+            }
+            return;
+        }
+        if(page == TabBar.SKILLS) {
+            if(!menu && ++this.pageCounter >= 30) {
+                this.pageCounter = 0;
+                try {
+                    this.postSkills(SkillsSnapshot.sample());
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Skills sampling failed", e);
                 }
             }
             return;

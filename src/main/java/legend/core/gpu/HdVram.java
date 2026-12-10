@@ -47,7 +47,7 @@ public final class HdVram {
   private static final int ATLAS = 4096;
 
   private record Entry(int clutX, int clutY, int[] clut, int x, int y, int w, int h) { }
-  private record Image(int vx, int vy, int vw, int vh, int bpp, int pixelW, int pixelH, List<Entry> entries) { }
+  private record Image(int vx, int vy, int vw, int vh, int bpp, int pixelW, int pixelH, List<Entry> entries, List<Pending> parts) { }
   private record Pending(Entry entry, Picture picture) { }
 
   private static final Object LOCK = new Object();
@@ -282,19 +282,31 @@ public final class HdVram {
     }
     final int[] image = words(tim.getImageData(), rect.w * rect.h);
     rect.x += dx;
-    final long imageHash = hash(image);
-    final int pixelW = rect.w * bpp.widthDivisor;
-    final List<Entry> entries = new ArrayList<>();
-    final List<Pending> uploads = new ArrayList<>();
     final Rect4i clutRect = tim.hasClut() ? tim.getClutRect() : null;
     if(clutRect != null) {
       clutRect.x += dx;
     }
     final List<Palette> palettes = bpp == Bpp.BITS_15 ? List.of(new Palette(-1, -1, new int[0])) :
       clutRect != null ? palettes(bpp, clutRect, words(tim.getClutData(), clutRect.w * clutRect.h)) : List.of();
-    if(rect.x < 0 || rect.y < 0 || rect.x + rect.w > 1024 || rect.y + rect.h > 512) {
+    registerImage(bpp, rect, image, palettes);
+  }
+
+  /**
+   * An image the game put in VRAM at {@code rect} (halfwords), drawn with these palettes (wherever they sit in VRAM; one
+   * empty palette for 15-bit). For images whose palettes come from other files, like the battle HUD sheet.
+   */
+  public static void registerImage(final Bpp bpp, final Rect4i rect, final int[] image, final List<Palette> palettes) {
+    final Pictures source = pictures;
+    if(source == null || !source.enabled() || bpp == Bpp.BITS_24) {
       return;
     }
+    if(rect.w <= 0 || rect.h <= 0 || rect.x < 0 || rect.y < 0 || rect.x + rect.w > 1024 || rect.y + rect.h > 512) {
+      return;
+    }
+    final long imageHash = hash(image);
+    final int pixelW = rect.w * bpp.widthDivisor;
+    final List<Entry> entries = new ArrayList<>();
+    final List<Pending> uploads = new ArrayList<>();
 
     for(final Palette palette : palettes) {
       final String key = key(imageHash, bpp == Bpp.BITS_15 ? 0 : hash(palette.colours()), bpp);
@@ -318,19 +330,13 @@ public final class HdVram {
     }
 
     synchronized(LOCK) {
-      if(!place(uploads)) {
-        LOGGER.info("HD textures: atlas full, starting over");
-        clear();
-        if(!place(uploads)) {
+      final boolean full = images.size() >= MAX_IMAGES || entryCount + entries.size() > MAX_ENTRIES;
+      if(full || !place(uploads)) {
+        if(!compact(uploads, entries.size())) {
           LOGGER.warn("HD texture at %d,%d does not fit the atlas", rect.x, rect.y);
           return;
         }
-      }
-      if(images.size() >= MAX_IMAGES || entryCount + entries.size() > MAX_ENTRIES) {
-        clear();
-        if(!place(uploads)) {
-          return;
-        }
+        LOGGER.info("HD textures: atlas full, re-packed with %d images still in VRAM", images.size());
       }
 
       final List<Entry> placed = new ArrayList<>();
@@ -338,7 +344,7 @@ public final class HdVram {
         placed.add(p.entry());
       }
       // Drop older images that this one covers, then claim its cells
-      final Image created = new Image(rect.x, rect.y, rect.w, rect.h, bpp.ordinal(), pixelW, rect.h, placed);
+      final Image created = new Image(rect.x, rect.y, rect.w, rect.h, bpp.ordinal(), pixelW, rect.h, placed, new ArrayList<>(uploads));
       images.add(created);
       entryCount += placed.size();
       final int index = images.size();
@@ -389,6 +395,71 @@ public final class HdVram {
       uploads.set(i, new Pending(new Entry(e.clutX(), e.clutY(), e.clut(), spots[i][0], spots[i][1], e.w(), e.h()), p.picture()));
     }
     return true;
+  }
+
+  /**
+   * The atlas or the tables are full: start the atlas over with only the images that still own VRAM cells, oldest dropped
+   * first until they fit together with {@code uploads} (which get their places). Battles load effects while the arena
+   * stays, so the arena must survive this. False (and everything forgotten) if even the new picture alone does not fit.
+   * Caller holds the lock.
+   */
+  private static boolean compact(final List<Pending> uploads, final int newEntries) {
+    final List<Integer> live = new ArrayList<>();
+    for(int i = 0; i < images.size(); i++) {
+      for(final int owner : cells) {
+        if(owner == i + 1) {
+          live.add(i);
+          break;
+        }
+      }
+    }
+
+    while(true) {
+      shelfX = 0;
+      shelfY = 0;
+      shelfH = 0;
+      final List<Image> kept = new ArrayList<>();
+      final int[] remap = new int[images.size() + 1];
+      int keptEntries = 0;
+      boolean fits = true;
+      for(final int i : live) {
+        final Image old = images.get(i);
+        final List<Pending> parts = new ArrayList<>(old.parts());
+        if(!place(parts)) {
+          fits = false;
+          break;
+        }
+        final List<Entry> entries = new ArrayList<>();
+        for(final Pending part : parts) {
+          entries.add(part.entry());
+        }
+        kept.add(new Image(old.vx(), old.vy(), old.vw(), old.vh(), old.bpp(), old.pixelW(), old.pixelH(), entries, parts));
+        remap[i + 1] = kept.size();
+        keptEntries += entries.size();
+      }
+
+      if(fits && kept.size() < MAX_IMAGES && keptEntries + newEntries <= MAX_ENTRIES && place(uploads)) {
+        for(int c = 0; c < cells.length; c++) {
+          cells[c] = remap[cells[c]];
+        }
+        images.clear();
+        images.addAll(kept);
+        entryCount = keptEntries;
+        pending.clear();
+        for(final Image image : kept) {
+          pending.addAll(image.parts());
+        }
+        any = !kept.isEmpty();
+        dirty = true;
+        return true;
+      }
+
+      if(live.isEmpty()) {
+        clear();
+        return false;
+      }
+      live.remove(0);
+    }
   }
 
   /** Forgets every registered picture. Caller holds the lock. */

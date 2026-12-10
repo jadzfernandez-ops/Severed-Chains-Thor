@@ -35,6 +35,11 @@ public class CharacterAdditionInfo {
     }
   }
 
+  /** Read-only view of what unlocks this addition (second screen) */
+  public List<AdditionUnlockCriterion> getUnlockCriteria() {
+    return java.util.Collections.unmodifiableList(this.unlockCriteria);
+  }
+
   public UnlockState getUnlockState() {
     return this.unlockState;
   }

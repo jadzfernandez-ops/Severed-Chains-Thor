@@ -7138,7 +7138,10 @@ public class Battle extends EngineState<Battle> {
     //LAB_800e92d4
     for(final FileData file : files) {
       if(file.hasVirtualSize()) {
-        new Tim(file).uploadToGpu();
+        final Tim tim = new Tim(file);
+        tim.uploadToGpu();
+        // Effect pictures: HD stand-ins where the pack has them (creatures in effects were left out of the pack by hand)
+        legend.core.gpu.HdVram.registerTim(tim);
       }
     }
 
@@ -8347,6 +8350,10 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800ee8c4L)
   public void battleHudTexturesLoadedCallback(final List<FileData> files) {
+    // HD stand-in for the HUD sheet: file 0's image, drawn with the palettes of every file
+    Tim hudSheet = null;
+    final List<legend.core.gpu.HdVram.Palette> hudPalettes = new java.util.ArrayList<>();
+
     //LAB_800ee9c0
     for(int fileIndex = 0; fileIndex < files.size(); fileIndex++) {
       if(files.get(fileIndex).hasVirtualSize()) {
@@ -8354,6 +8361,7 @@ public class Battle extends EngineState<Battle> {
 
         if(fileIndex == 0) {
           GPU.uploadData15(new Rect4i(704, 256, 64, 256), tim.getImageData());
+          hudSheet = tim;
         }
 
         //LAB_800eea20
@@ -8371,10 +8379,33 @@ public class Battle extends EngineState<Battle> {
         rect.w = 16;
         rect.h = 16;
         GPU.uploadData15(rect, tim.getClutData());
+        if(hudSheet != null && tim.hasClut()) {
+          hudPalettes.addAll(legend.core.gpu.HdVram.palettes(hudSheet.getBpp(), rect, legend.core.gpu.HdVram.words(tim.getClutData(), rect.w * rect.h)));
+        }
         this.countCombatUiFilesLoaded_800c6cf4++;
       }
     }
+
+    if(hudSheet != null) {
+      legend.core.gpu.HdVram.registerImage(hudSheet.getBpp(), new Rect4i(704, 256, 64, 256), legend.core.gpu.HdVram.words(hudSheet.getImageData(), 64 * 256), hudPalettes);
+    }
     //LAB_800eeaac
+  }
+
+  /** The battle HUD sheet (DRGN0/4113) as {@link legend.core.gpu.HdVram} sees it: image of file 0 and the palettes of every file, for the HD export */
+  public static List<legend.core.gpu.HdVram.Palette> battleHudPalettes(final List<FileData> files, final legend.core.gpu.Bpp bpp) {
+    final List<legend.core.gpu.HdVram.Palette> out = new java.util.ArrayList<>();
+    for(int fileIndex = 0; fileIndex < files.size() && fileIndex < battleHudTextureVramXOffsets_800c6e60.length; fileIndex++) {
+      if(files.get(fileIndex).hasVirtualSize()) {
+        final Tim tim = new Tim(files.get(fileIndex));
+        if(!tim.hasClut()) {
+          continue;
+        }
+        final Rect4i rect = fileIndex < 4 ? new Rect4i(battleHudTextureVramXOffsets_800c6e60[fileIndex] + 704, 496, 16, 16) : new Rect4i(battleHudTextureVramXOffsets_800c6e60[fileIndex] + 896, 304, 16, 16);
+        out.addAll(legend.core.gpu.HdVram.palettes(bpp, rect, legend.core.gpu.HdVram.words(tim.getClutData(), 16 * 16)));
+      }
+    }
+    return out;
   }
 
   @Method(0x800eeaecL)

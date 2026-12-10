@@ -17,7 +17,9 @@ final class TabBar extends View {
     static final int PARTY = 2;
     static final int COLLECTION = 3;
     static final int BESTIARY = 4;
-    private static final String[] LABELS = {"Auto", "Map", "Party", "Collection", "Bestiary"};
+    static final int SKILLS = 5;
+    /** Saved choices are indices, so new tabs only go at the end */
+    private static final String[] LABELS = {"Auto", "Map", "Party", "Collection", "Bestiary", "Skills"};
 
     private final Paint back = fill(Color.rgb(10, 11, 18));
     private final Paint tab = fill(Color.rgb(30, 34, 48));
@@ -84,7 +86,13 @@ final class TabBar extends View {
             final String text = LABELS[i];
             final boolean withHint = i == AUTO && on;
             final float baseline = withHint ? this.getHeight() / 2.0f + 2.0f : this.getHeight() / 2.0f + 10.0f;
+            // Six tabs share the row with the Turbo button: shrink a label that would not fit
+            final float size = p.getTextSize();
+            if(p.measureText(text) > w - 20.0f) {
+                p.setTextSize(size * (w - 20.0f) / p.measureText(text));
+            }
             canvas.drawText(text, i * w + (w - p.measureText(text)) / 2.0f, baseline, p);
+            p.setTextSize(size);
             if(withHint) {
                 final String h = this.autoShows == PARTY ? "party in scenes" : "map";
                 this.hint.setColor(Color.rgb(60, 56, 40));
