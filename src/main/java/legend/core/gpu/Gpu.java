@@ -125,6 +125,10 @@ public class Gpu {
   public void startFrame() {
     this.updateVramTexture();
 
+    if(this == legend.core.GameEngine.GPU) {
+      HdVram.upload();
+    }
+
     if(this.zMax != orderingTableSize_1f8003c8) {
       this.updateOrderingTableSize(orderingTableSize_1f8003c8);
     }
@@ -136,6 +140,7 @@ public class Gpu {
 
   public void useVramTexture() {
     this.vramTexture15.use(1);
+    HdVram.bind();
   }
 
   private void updateDisplayTexture(final int width, final int height) {
@@ -206,6 +211,10 @@ public class Gpu {
   }
 
   public void uploadData15(final Rect4i rect, final FileData data) {
+    if(this == legend.core.GameEngine.GPU) {
+      HdVram.written(rect.x, rect.y, rect.w, rect.h);
+    }
+
     final int rectX = rect.x;
     final int rectY = rect.y;
     final int rectW = rect.w;
@@ -241,6 +250,10 @@ public class Gpu {
   }
 
   public void uploadData15(final Rect4i rect, final int[] data) {
+    if(this == legend.core.GameEngine.GPU) {
+      HdVram.written(rect.x, rect.y, rect.w, rect.h);
+    }
+
     final int rectX = rect.x;
     final int rectY = rect.y;
     final int rectW = rect.w;
@@ -316,6 +329,10 @@ public class Gpu {
   }
 
   public void copyVramToVram(final int sourceX, final int sourceY, final int destX, final int destY, final int width, final int height) {
+    if(this == legend.core.GameEngine.GPU) {
+      HdVram.written(destX, destY, width, height);
+    }
+
     if(LOGGER.isDebugEnabled()) {
       LOGGER.debug("COPY VRAM VRAM from %d %d to %d %d size %d %d", sourceX, sourceY, destX, destY, width, height);
     }

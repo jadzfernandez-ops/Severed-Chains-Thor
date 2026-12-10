@@ -107,6 +107,15 @@ public abstract class Texture {
   public abstract boolean wrapS();
   public abstract boolean wrapT();
 
+  /**
+   * {@code true}: fills the smaller copies of the picture (mipmaps) from its current contents, for wide soft
+   * lighting; call every frame while needed. {@code false}: back to plain sampling. Returns whether the smaller copies
+   * are there. Platforms without it return {@code false}.
+   */
+  public boolean mipmaps(final boolean on) {
+    return false;
+  }
+
   private static final List<Texture> texList = new ArrayList<>();
   private static boolean shouldLog = true;
 

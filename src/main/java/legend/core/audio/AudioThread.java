@@ -36,6 +36,8 @@ public final class AudioThread implements Runnable {
 
   private boolean running;
   private boolean paused;
+  /** The app is in the background: music, sounds and voices wait where they are */
+  private boolean suspended;
 
   private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
   private volatile boolean deviceChanged;
@@ -202,7 +204,7 @@ public final class AudioThread implements Runnable {
       boolean canBuffer = false;
 
       synchronized(this) {
-        while(this.paused && !this.deviceChanged) {
+        while((this.paused || this.suspended) && !this.deviceChanged) {
           try {
             this.wait();
           } catch(final InterruptedException ignored) { }
@@ -268,6 +270,23 @@ public final class AudioThread implements Runnable {
       this.destroyInternal();
       this.pendingXa = null;
       this.xaPlayer.unloadOpusFile();
+    }
+  }
+
+  /** Stops all sound output where it is (app in the background) or lets it carry on. Any thread. */
+  public void setSuspended(final boolean suspended) {
+    synchronized(this) {
+      if(this.suspended == suspended) {
+        return;
+      }
+
+      this.suspended = suspended;
+
+      if(this.backend != null) {
+        this.backend.setSuspended(suspended);
+      }
+
+      this.notify();
     }
   }
 

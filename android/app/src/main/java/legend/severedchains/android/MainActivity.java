@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         storage = new AndroidStoragePaths(this);
         legend.game.submap.RetailSubmap.hdPictures = new HdBackgrounds(storage.root());
+        legend.core.gpu.HdVram.pictures = new HdTextures(storage.root());
         storage.ensureLayout();
         System.setProperty("severed.chains.root", storage.root().getAbsolutePath());
         GamePaths.configure(storage.root().toPath());
@@ -377,6 +378,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (surface != null) surface.onResume();
+        // Sound carries on where it stopped when the game left the screen
+        if (engineStarted) legend.core.GameEngine.AUDIO_THREAD.setSuspended(false);
         hideSystemUi();
         // Discs may have been added meanwhile (file manager, adb): refresh the disc screen
         if (!engineStarted && controls != null && controls.getVisibility() == android.view.View.VISIBLE) showDiscScreen();
@@ -390,6 +393,8 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         // Release the second screen's EGL surface while the GL thread still runs
         if (secondScreen != null) secondScreen.hide();
+        // The game stops with the surface (sleep, other app); hold the music and voices too, they run on their own thread
+        if (engineStarted && !isFinishing()) legend.core.GameEngine.AUDIO_THREAD.setSuspended(true);
         if (surface != null && isFinishing()) surface.shutdownEngine();
         if (surface != null) surface.onPause();
         super.onPause();

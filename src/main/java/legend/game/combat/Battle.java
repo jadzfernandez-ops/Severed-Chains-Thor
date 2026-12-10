@@ -2724,6 +2724,9 @@ public class Battle extends EngineState<Battle> {
       GPU.uploadData15(tim.getClutRect(), tim.getClutData());
     }
 
+    // Sharper arena texture where the owner's HD pack has one
+    legend.core.gpu.HdVram.registerTim(tim);
+
     //LAB_800c8ccc
     this.backupStageClut(data);
   }

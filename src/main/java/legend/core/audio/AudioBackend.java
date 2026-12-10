@@ -9,4 +9,7 @@ public interface AudioBackend {
   boolean defaultDeviceChanged();
   AudioSink createSink(int bufferCount);
   void destroy();
+
+  /** Holds all output while the app is in the background; platforms without that need do nothing */
+  default void setSuspended(final boolean suspended) { }
 }

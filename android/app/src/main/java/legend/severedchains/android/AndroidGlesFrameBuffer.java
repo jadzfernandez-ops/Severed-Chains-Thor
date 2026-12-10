@@ -34,6 +34,7 @@ public final class AndroidGlesFrameBuffer implements FrameBuffer {
     private static int samples() {
         try {
             final legend.core.renderer.AntiAliasing aa = legend.core.GameEngine.CONFIG.getConfig(legend.game.modding.coremod.CoreMod.ANTI_ALIASING_CONFIG.get());
+            if (Boolean.TRUE.equals(legend.core.GameEngine.CONFIG.getConfig(legend.game.modding.coremod.CoreMod.BATTERY_SAVER_CONFIG.get()))) return 0;
             return aa != null ? aa.samples : 0;
         } catch (final RuntimeException e) {
             return 0; // options not loaded yet: the buffers are made again when the option is read later

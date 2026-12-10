@@ -44,6 +44,64 @@ uniform int ctmdFlags;
 uniform sampler2D tex24;
 uniform usampler2D tex15;
 
+// HD stand-ins for scenery textures (HdVram): units 2-5, on only for draws that read the game's own VRAM
+uniform int hdOn;
+uniform usampler2D hdCells;
+uniform usampler2D hdTable;
+uniform sampler2D hdAtlas;
+uniform usampler2D hdClut;
+
+uint hdCell(int x, int y) {
+  return texelFetch(hdTable, ivec2(x, y), 0).r;
+}
+
+vec3 hdTexel(vec2 tpage, vec2 clut, int bpp, vec2 uvf, uint pixel, int p, vec3 original) {
+  int perWord = 1 << (2 - bpp);
+  ivec2 vt = ivec2(tpage.x + uvf.x / float(perWord), tpage.y + uvf.y);
+  if(vt.x < 0 || vt.y < 0 || vt.x >= 1024 || vt.y >= 512) {
+    return original;
+  }
+  uint owner = texelFetch(hdCells, vt / 16, 0).r;
+  if(owner == 0u) {
+    return original;
+  }
+  int img = int(owner) - 1;
+  int vx = int(hdCell(0, img));
+  int vy = int(hdCell(1, img));
+  if(int(hdCell(4, img)) != bpp || vt.x < vx || vt.y < vy || vt.x >= vx + int(hdCell(2, img)) || vt.y >= vy + int(hdCell(3, img))) {
+    return original;
+  }
+  int first = int(hdCell(5, img));
+  int count = int(hdCell(6, img));
+  for(int k = 0; k < 16; k++) {
+    if(k >= count) {
+      break;
+    }
+    int e = first + k;
+    if(bpp != 2 && (int(hdCell(0, e)) != int(clut.x) || int(hdCell(1, e)) != int(clut.y))) {
+      continue;
+    }
+    vec2 origin = vec2(float(hdCell(2, e)), float(hdCell(3, e)));
+    vec2 size = vec2(float(hdCell(4, e)), float(hdCell(5, e)));
+    vec2 pixels = vec2(float(hdCell(6, e)), float(hdCell(7, e)));
+    vec2 pix = vec2((tpage.x - float(vx)) * float(perWord) + uvf.x, tpage.y + uvf.y - float(vy));
+    vec2 at = clamp(origin + pix / pixels * size, origin + 0.5, origin + size - 0.5);
+    // Pack colours are 8-bit copies of 5-bit ones (x8): bring them to the shader's /31 scale
+    vec3 hd = textureLod(hdAtlas, at / vec2(textureSize(hdAtlas, 0)), 0.0).rgb * (255.0 / 248.0);
+    if(bpp != 2) {
+      // The game changes palettes (darkening, flashes): follow the change on the HD colour
+      uint orig = texelFetch(hdClut, ivec2(p, e - 64), 0).r;
+      if((orig & 0x7fffu) != (pixel & 0x7fffu)) {
+        vec3 o = vec3(float(orig & 31u), float(orig >> 5 & 31u), float(orig >> 10 & 31u)) / 31.0;
+        vec3 n = vec3(float(pixel & 31u), float(pixel >> 5 & 31u), float(pixel >> 10 & 31u)) / 31.0;
+        hd *= (n + 0.03) / (o + 0.03);
+      }
+    }
+    return clamp(hd, 0.0, 1.0);
+  }
+  return original;
+}
+
 layout(location = 0) out vec4 outColour;
 
 void main() {
@@ -86,6 +144,9 @@ void main() {
       texColour.b = float(pixel >> 10 & 0x1fu) / 31.0;
       texColour.g = float(pixel >>  5 & 0x1fu) / 31.0;
       texColour.r = float(pixel       & 0x1fu) / 31.0;
+      if(hdOn != 0 && texColour.a + texColour.r + texColour.g + texColour.b != 0.0) {
+        texColour.rgb = hdTexel(vertTpage, vertClut, vertBpp, vertUv + uvOffset, pixel, p, texColour.rgb);
+      }
     } else if(vertBpp == 2) {
       ivec2 uv = ivec2(vertTpage.x + (vertUv.x + uvOffset.x), vertTpage.y + vertUv.y + uvOffset.y);
       uint pixel = texelFetch(tex15, uv, 0).r;
@@ -93,6 +154,9 @@ void main() {
       texColour.b = float(pixel >> 10 & 0x1fu) / 31.0;
       texColour.g = float(pixel >>  5 & 0x1fu) / 31.0;
       texColour.r = float(pixel       & 0x1fu) / 31.0;
+      if(hdOn != 0 && texColour.a + texColour.r + texColour.g + texColour.b != 0.0) {
+        texColour.rgb = hdTexel(vertTpage, vertClut, 2, vertUv + uvOffset, pixel, 0, texColour.rgb);
+      }
     } else {
       texColour = texture(tex24, vertUv + uvOffset);
     }

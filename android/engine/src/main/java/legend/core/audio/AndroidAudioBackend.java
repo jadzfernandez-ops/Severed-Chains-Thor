@@ -21,11 +21,24 @@ public final class AndroidAudioBackend implements AudioBackend {
   @Override public AudioSink createSink(final int bufferCount) { return new AndroidAudioSink(bufferCount); }
   @Override public void destroy() { }
 
+  /** Sinks alive now, so the app can hold and resume them together */
+  private static final java.util.List<AndroidAudioSink> SINKS = new java.util.concurrent.CopyOnWriteArrayList<>();
+  private static volatile boolean suspended;
+
+  @Override
+  public void setSuspended(final boolean suspended) {
+    AndroidAudioBackend.suspended = suspended;
+    for(final AndroidAudioSink sink : SINKS) {
+      sink.setSuspended(suspended);
+    }
+  }
+
   private static final class AndroidAudioSink implements AudioSink {
     private AudioTrack track;
     private int format = -1;
     private int sampleRate;
     private final ThreadPoolExecutor writer;
+    private boolean wasPlaying;
 
     private AndroidAudioSink(final int bufferCount) {
       this.writer = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
@@ -34,6 +47,22 @@ public final class AndroidAudioBackend implements AudioBackend {
           thread.setDaemon(true);
           return thread;
         });
+      SINKS.add(this);
+    }
+
+    /** Pauses the track without dropping what it holds, or plays on if it was playing */
+    private synchronized void setSuspended(final boolean suspended) {
+      final AudioTrack current = this.track;
+      if(current == null || current.getState() != AudioTrack.STATE_INITIALIZED) return;
+      try {
+        if(suspended) {
+          this.wasPlaying = current.getPlayState() == AudioTrack.PLAYSTATE_PLAYING;
+          if(this.wasPlaying) current.pause();
+        } else if(this.wasPlaying) {
+          this.wasPlaying = false;
+          current.play();
+        }
+      } catch(final IllegalStateException ignored) { }
     }
 
     @Override public boolean canBuffer() { return !this.writer.isShutdown() && this.writer.getQueue().remainingCapacity() > 0; }
@@ -65,6 +94,10 @@ public final class AndroidAudioBackend implements AudioBackend {
     }
 
     private void start() {
+      if(suspended) {
+        this.wasPlaying = true;
+        return;
+      }
       if(this.track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) this.track.play();
     }
 
@@ -108,6 +141,7 @@ public final class AndroidAudioBackend implements AudioBackend {
 
     @Override
     public void destroy() {
+      SINKS.remove(this);
       this.writer.shutdownNow();
       this.releaseTrack();
     }

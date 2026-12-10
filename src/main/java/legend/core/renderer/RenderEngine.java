@@ -188,7 +188,16 @@ public class RenderEngine {
       final ShaderUniformFloat discardTranslucency = shader.uniformFloat("discardTranslucency");
       final ShaderUniformInt tmdTranslucency = shader.uniformInt("tmdTranslucency");
       final ShaderUniformInt usePs1Depth = shader.uniformInt("usePs1Depth");
-      return () -> new ShaderOptionsTmd(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, tmdTranslucency, usePs1Depth);
+      shader.uniformInt("hdCells").set(2);
+      shader.uniformInt("hdTable").set(3);
+      shader.uniformInt("hdAtlas").set(4);
+      shader.uniformInt("hdClut").set(5);
+      final ShaderUniformInt hdOn = shader.uniformInt("hdOn");
+      return () -> {
+        final ShaderOptionsTmd options = new ShaderOptionsTmd(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, tmdTranslucency, usePs1Depth);
+        options.hdUniform(hdOn);
+        return options;
+      };
     }
   );
 
@@ -214,7 +223,16 @@ public class RenderEngine {
       final ShaderUniformInt usePs1Depth = shader.uniformInt("usePs1Depth");
       final ShaderUniformInt ctmdFlags = shader.uniformInt("ctmdFlags");
       final ShaderUniformVec3 battleColour = shader.uniformVec3("battleColour");
-      return () -> new ShaderOptionsBattleTmd(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, tmdTranslucency, usePs1Depth, ctmdFlags, battleColour);
+      shader.uniformInt("hdCells").set(2);
+      shader.uniformInt("hdTable").set(3);
+      shader.uniformInt("hdAtlas").set(4);
+      shader.uniformInt("hdClut").set(5);
+      final ShaderUniformInt hdOn = shader.uniformInt("hdOn");
+      return () -> {
+        final ShaderOptionsBattleTmd options = new ShaderOptionsBattleTmd(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, tmdTranslucency, usePs1Depth, ctmdFlags, battleColour);
+        options.hdUniform(hdOn);
+        return options;
+      };
     }
   );
 
@@ -247,7 +265,8 @@ public class RenderEngine {
       final ShaderUniformFloat bloomRadius = shader.uniformFloat("bloom_radius");
       final ShaderUniformVec4 turnOrderBounds = shader.uniformVec4("turn_order_bounds");
       final ShaderUniformInt sceneLook = shader.uniformInt("sceneLook");
-      return () -> new ShaderOptionsScreen(enableCrt, time, scanlinesOpacity, scanlinesWidth, grilleOpacity, resolution, pixelate, roll, rollSpeed, rollSize, rollVariation, distortIntensity, noiseOpacity, noiseSpeed, staticNoiseIntensity, aberration, brightness, discolour, warpAmount, vignetteIntensity, vignetteOpacity, bloomIntensity, bloomThreshold, bloomRadius, turnOrderBounds, sceneLook);
+      final ShaderUniformInt sceneMips = shader.uniformInt("sceneMips");
+      return () -> new ShaderOptionsScreen(enableCrt, time, scanlinesOpacity, scanlinesWidth, grilleOpacity, resolution, pixelate, roll, rollSpeed, rollSize, rollVariation, distortIntensity, noiseOpacity, noiseSpeed, staticNoiseIntensity, aberration, brightness, discolour, warpAmount, vignetteIntensity, vignetteOpacity, bloomIntensity, bloomThreshold, bloomRadius, turnOrderBounds, sceneLook, sceneMips);
     }
   );
 
@@ -369,6 +388,11 @@ public class RenderEngine {
   public void setProjectionSize(final int width, final int height) {
     this.mainBatch.setProjectionSize(width, height);
     this.updateResolution();
+  }
+
+  /** Width the 2D layer (menus) covers: wider than the native width with widescreen 2D modes */
+  public float getMenuWidth() {
+    return this.mainBatch.getNativeWidth() + 2.0f * Math.max(0.0f, this.mainBatch.widescreenOrthoOffsetX);
   }
 
   public int getNativeWidth() {
@@ -698,7 +722,10 @@ public class RenderEngine {
 
         final boolean enableCrt = CONFIG.getConfig(SHADER_ENABLE_CRT_CONFIG.get());
         screenShaderOptions.enableCrt(enableCrt);
-        screenShaderOptions.sceneLook(this.sceneLook());
+        final SceneLook look = this.sceneLook();
+        screenShaderOptions.sceneLook(look);
+        // Soft spreads lamp and fire light from small copies of the picture; made here, after the scene was drawn
+        screenShaderOptions.sceneMips(this.renderTextures[this.renderBufferIndex].mipmaps(look == SceneLook.SOFT && !enableCrt));
 
         if(enableCrt) {
           screenShaderOptions.enableCrt(true);
@@ -1261,8 +1288,20 @@ public class RenderEngine {
   }
 
   /** The chosen look while playing (field, world map, battle); menus, the title screen and videos keep the original */
+  /** Battery Saver option (Android); false while the options are not loaded yet */
+  private static boolean batterySaver() {
+    try {
+      return Boolean.TRUE.equals(CONFIG.getConfig(legend.game.modding.coremod.CoreMod.BATTERY_SAVER_CONFIG.get()));
+    } catch(final RuntimeException e) {
+      return false;
+    }
+  }
+
   private SceneLook sceneLook() {
     final SceneLook look;
+    if(batterySaver()) {
+      return SceneLook.ORIGINAL;
+    }
     try {
       look = CONFIG.getConfig(legend.game.modding.coremod.CoreMod.SCENE_LOOK_CONFIG.get());
     } catch(final RuntimeException e) {
@@ -1289,7 +1328,7 @@ public class RenderEngine {
 
     LOGGER.info("Resizing window to %dx%d", width, height);
 
-    final Resolution res = CONFIG.getConfig(RESOLUTION_CONFIG.get());
+    final Resolution res = batterySaver() ? Resolution._720 : CONFIG.getConfig(RESOLUTION_CONFIG.get());
     if(res == Resolution.NATIVE) {
       this.renderWidth = (int)(width * (this.mainBatch.nativeWidth / 320.0f));
       this.renderHeight = height;

@@ -1754,7 +1754,10 @@ public class WMap extends EngineState<WMap> {
       //LAB_800d5898
       if(file.size() != 0) {
         //LAB_800d58c8
-        new Tim(file).uploadToGpu();
+        final Tim tim = new Tim(file);
+        tim.uploadToGpu();
+        // Sharper world map ground where the owner's HD pack has it
+        legend.core.gpu.HdVram.registerTim(tim);
       }
     }
 

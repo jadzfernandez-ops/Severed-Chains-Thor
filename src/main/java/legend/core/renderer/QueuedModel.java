@@ -222,6 +222,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.shaderOptions.clut(this.clutOverride);
     this.shaderOptions.tpage(this.tpageOverride);
     this.shaderOptions.uvOffset(this.uvOffset);
+    this.shaderOptions.hd(!this.texturesUsed && legend.core.gpu.HdVram.ready());
   }
 
   public boolean shouldRender(@Nullable final Translucency translucency) {

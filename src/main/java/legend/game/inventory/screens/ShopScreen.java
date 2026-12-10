@@ -255,6 +255,11 @@ public class ShopScreen extends MenuScreen {
     }
   }
 
+  /** The entry the cursor is on while the player looks through the wares to buy, otherwise null */
+  public ShopEntry<?> getHighlightedEntry() {
+    return this.menuState == MenuState.BUY_4 || this.menuState == MenuState.EXTENSION_5 ? this.selectedEntry : null;
+  }
+
   private void scroll(final int scroll) {
     playMenuSound(1);
     this.invScroll_8011e0e4 = scroll;

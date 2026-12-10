@@ -1,0 +1,396 @@
+package legend.core.gpu;
+
+import legend.core.MathHelper;
+import legend.core.renderer.Texture;
+import legend.core.renderer.TextureDataFormat;
+import legend.core.renderer.TextureDataType;
+import legend.core.renderer.TextureInternalFormat;
+import legend.game.tim.Tim;
+import legend.game.unpacker.FileData;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Sharper stand-ins for scenery textures in VRAM (battle arenas, world map ground): HD copies the owner made from their
+ * own discs with an upscaler, keyed by a fingerprint of the original image and palette. The 3D shaders read the copy
+ * instead of the PS1 texel where an image registered here still sits unchanged in VRAM; everything else, and any part
+ * the game later writes over, stays original.
+ *
+ * <p>Registration runs on loading threads, {@link #upload} and {@link #bind} on the render thread.</p>
+ */
+public final class HdVram {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(HdVram.class);
+
+  /** A picture from the pack, or one to put in a dump; RGBA as {@code 0xAABBGGRR} ints like the game's textures */
+  public record Picture(int width, int height, int[] rgba) { }
+
+  /** Where pictures come from and go to (Android: app storage). Null: the feature is off on this platform. */
+  public interface Pictures {
+    /** The HD copy for this key if one exists and its size is a whole multiple of {@code width x height} */
+    Picture find(String key, int width, int height);
+    /** Whether HD copies should be used now (option) */
+    boolean enabled();
+  }
+
+  public static volatile Pictures pictures;
+
+  public static final int CELL = 16;
+  private static final int CELLS_X = 1024 / CELL;
+  private static final int CELLS_Y = 512 / CELL;
+  private static final int MAX_IMAGES = 64;
+  private static final int MAX_ENTRIES = 448;
+  private static final int TABLE_W = 8;
+  private static final int ATLAS = 4096;
+
+  private record Entry(int clutX, int clutY, int[] clut, int x, int y, int w, int h) { }
+  private record Image(int vx, int vy, int vw, int vh, int bpp, int pixelW, int pixelH, List<Entry> entries) { }
+  private record Pending(Entry entry, Picture picture) { }
+
+  private static final Object LOCK = new Object();
+  /** Index into {@link #images} + 1 per 16x16 VRAM cell, 0 = original */
+  private static final int[] cells = new int[CELLS_X * CELLS_Y];
+  private static final List<Image> images = new ArrayList<>();
+  private static final List<Pending> pending = new ArrayList<>();
+  private static int entryCount;
+  private static int shelfX;
+  private static int shelfY;
+  private static int shelfH;
+  private static boolean dirty;
+  private static volatile boolean any;
+
+  private static Texture cellTexture;
+  private static Texture tableTexture;
+  private static Texture clutTexture;
+  private static Texture atlasTexture;
+
+  private HdVram() { }
+
+  /** Whether HD pictures are in VRAM and on the GPU; draws check this before they turn the lookup on */
+  public static boolean ready() {
+    return any && atlasTexture != null && cellTexture != null;
+  }
+
+  /** The game wrote this VRAM area: HD copies of what was there no longer apply to it */
+  public static void written(final int x, final int y, final int w, final int h) {
+    if(!any || w <= 0 || h <= 0) {
+      return;
+    }
+    synchronized(LOCK) {
+      final int cx0 = Math.max(0, x / CELL);
+      final int cy0 = Math.max(0, y / CELL);
+      final int cx1 = Math.min(CELLS_X - 1, (x + w - 1) / CELL);
+      final int cy1 = Math.min(CELLS_Y - 1, (y + h - 1) / CELL);
+      for(int cy = cy0; cy <= cy1; cy++) {
+        for(int cx = cx0; cx <= cx1; cx++) {
+          final int owner = cells[cy * CELLS_X + cx];
+          if(owner == 0) {
+            continue;
+          }
+          // Only when the write touches the image itself (a palette row in the same cell leaves it alone)
+          final Image image = images.get(owner - 1);
+          if(x < image.vx + image.vw && x + w > image.vx && y < image.vy + image.vh && y + h > image.vy) {
+            cells[cy * CELLS_X + cx] = 0;
+            dirty = true;
+          }
+        }
+      }
+    }
+  }
+
+  /** The fingerprint name of an image with one of its palettes, as the dump and pack files are named */
+  public static String key(final long imageHash, final long paletteHash, final Bpp bpp) {
+    return "%016x-%016x-%d".formatted(imageHash, paletteHash, bpp == Bpp.BITS_4 ? 4 : bpp == Bpp.BITS_8 ? 8 : 16);
+  }
+
+  /** FNV-1a 64 over the 16-bit words */
+  public static long hash(final int[] words) {
+    long h = 0xcbf29ce484222325L;
+    for(final int word : words) {
+      h ^= word & 0xff;
+      h *= 0x100000001b3L;
+      h ^= word >>> 8 & 0xff;
+      h *= 0x100000001b3L;
+    }
+    return h;
+  }
+
+  public static int[] words(final FileData data, final int count) {
+    final int[] out = new int[count];
+    for(int i = 0; i < count && i * 2 + 1 < data.size(); i++) {
+      out[i] = data.readUShort(i * 2);
+    }
+    return out;
+  }
+
+  /** One palette of a TIM: where it sits in VRAM and its 16 or 256 colours */
+  public record Palette(int x, int y, int[] colours) { }
+
+  /** The palettes of a TIM laid out at {@code clutRect}: rows of 16 (4-bit) or 256 (8-bit) colours */
+  public static List<Palette> palettes(final Bpp bpp, final Rect4i clutRect, final int[] clutWords) {
+    final List<Palette> out = new ArrayList<>();
+    if(bpp != Bpp.BITS_4 && bpp != Bpp.BITS_8) {
+      return out;
+    }
+    final int size = bpp == Bpp.BITS_4 ? 16 : 256;
+    for(int row = 0; row < clutRect.h; row++) {
+      for(int col = 0; col + size <= clutRect.w; col += size) {
+        final int start = row * clutRect.w + col;
+        if(start + size > clutWords.length) {
+          continue;
+        }
+        out.add(new Palette(clutRect.x + col, clutRect.y + row, Arrays.copyOfRange(clutWords, start, start + size)));
+      }
+    }
+    return out;
+  }
+
+  /** The image decoded with one palette (or none for 15-bit), RGBA with colour 0 transparent like the game draws it */
+  public static int[] decode(final Bpp bpp, final int vramWidth, final int height, final int[] imageWords, final int[] palette) {
+    final int perWord = bpp.widthDivisor;
+    final int width = vramWidth * perWord;
+    final int[] out = new int[width * height];
+    for(int y = 0; y < height; y++) {
+      for(int x = 0; x < width; x++) {
+        final int word = imageWords[y * vramWidth + x / perWord];
+        final int colour;
+        if(bpp == Bpp.BITS_15) {
+          colour = word;
+        } else {
+          final int index = word >>> ((x & bpp.widthMask) << bpp.indexShift) & bpp.indexMask;
+          colour = palette[index];
+        }
+        out[y * width + x] = colour == 0 ? 0 : 0xff00_0000 | MathHelper.colour15To24(colour) & 0xff_ffff;
+      }
+    }
+    return out;
+  }
+
+  /** A TIM the game just put in VRAM at its own place: use HD copies of it where the pack has them */
+  public static void registerTim(final Tim tim) {
+    final Pictures source = pictures;
+    if(source == null || !source.enabled()) {
+      return;
+    }
+    final Bpp bpp = tim.getBpp();
+    if(bpp == Bpp.BITS_24) {
+      return;
+    }
+    final Rect4i rect = tim.getImageRect();
+    final int[] image = words(tim.getImageData(), rect.w * rect.h);
+    final long imageHash = hash(image);
+    final int pixelW = rect.w * bpp.widthDivisor;
+    final List<Entry> entries = new ArrayList<>();
+    final List<Pending> uploads = new ArrayList<>();
+    final List<Palette> palettes = bpp == Bpp.BITS_15 ? List.of(new Palette(-1, -1, new int[0])) :
+      tim.hasClut() ? palettes(bpp, tim.getClutRect(), words(tim.getClutData(), tim.getClutRect().w * tim.getClutRect().h)) : List.of();
+
+    for(final Palette palette : palettes) {
+      final String key = key(imageHash, bpp == Bpp.BITS_15 ? 0 : hash(palette.colours()), bpp);
+      final Picture picture;
+      try {
+        picture = source.find(key, pixelW, rect.h);
+      } catch(final RuntimeException e) {
+        LOGGER.warn("HD texture %s unreadable", key, e);
+        continue;
+      }
+      if(picture == null) {
+        continue;
+      }
+      final Entry entry = new Entry(palette.x(), palette.y(), palette.colours(), 0, 0, picture.width(), picture.height());
+      entries.add(entry);
+      uploads.add(new Pending(entry, picture));
+    }
+
+    if(entries.isEmpty()) {
+      return;
+    }
+
+    synchronized(LOCK) {
+      if(!place(uploads)) {
+        LOGGER.info("HD textures: atlas full, starting over");
+        clear();
+        if(!place(uploads)) {
+          LOGGER.warn("HD texture at %d,%d does not fit the atlas", rect.x, rect.y);
+          return;
+        }
+      }
+      if(images.size() >= MAX_IMAGES || entryCount + entries.size() > MAX_ENTRIES) {
+        clear();
+        if(!place(uploads)) {
+          return;
+        }
+      }
+
+      final List<Entry> placed = new ArrayList<>();
+      for(final Pending p : uploads) {
+        placed.add(p.entry());
+      }
+      // Drop older images that this one covers, then claim its cells
+      final Image created = new Image(rect.x, rect.y, rect.w, rect.h, bpp.ordinal(), pixelW, rect.h, placed);
+      images.add(created);
+      entryCount += placed.size();
+      final int index = images.size();
+      for(int cy = rect.y / CELL; cy <= (rect.y + rect.h - 1) / CELL && cy < CELLS_Y; cy++) {
+        for(int cx = rect.x / CELL; cx <= (rect.x + rect.w - 1) / CELL && cx < CELLS_X; cx++) {
+          cells[cy * CELLS_X + cx] = index;
+        }
+      }
+      pending.addAll(uploads);
+      dirty = true;
+      any = true;
+    }
+    LOGGER.info("HD texture at %d,%d (%dx%d, %s): %d of %d palettes", rect.x, rect.y, pixelW, rect.h, bpp, entries.size(), palettes.size());
+  }
+
+  /** Shelf packing in the atlas; entries get their final place. Caller holds the lock. */
+  private static boolean place(final List<Pending> uploads) {
+    final int[][] spots = new int[uploads.size()][];
+    int x = shelfX;
+    int y = shelfY;
+    int h = shelfH;
+    for(int i = 0; i < uploads.size(); i++) {
+      final Picture p = uploads.get(i).picture();
+      // One pixel of room around each picture keeps filtering from reading the neighbour
+      final int w = p.width() + 2;
+      final int ph = p.height() + 2;
+      if(w > ATLAS || ph > ATLAS) {
+        return false;
+      }
+      if(x + w > ATLAS) {
+        x = 0;
+        y += h;
+        h = 0;
+      }
+      if(y + ph > ATLAS) {
+        return false;
+      }
+      spots[i] = new int[] {x + 1, y + 1};
+      x += w;
+      h = Math.max(h, ph);
+    }
+    shelfX = x;
+    shelfY = y;
+    shelfH = h;
+    for(int i = 0; i < uploads.size(); i++) {
+      final Pending p = uploads.get(i);
+      final Entry e = p.entry();
+      uploads.set(i, new Pending(new Entry(e.clutX(), e.clutY(), e.clut(), spots[i][0], spots[i][1], e.w(), e.h()), p.picture()));
+    }
+    return true;
+  }
+
+  /** Forgets every registered picture. Caller holds the lock. */
+  private static void clear() {
+    Arrays.fill(cells, 0);
+    images.clear();
+    pending.clear();
+    entryCount = 0;
+    shelfX = 0;
+    shelfY = 0;
+    shelfH = 0;
+    any = false;
+    dirty = true;
+  }
+
+  /** Render thread, once per frame: sends new pictures and the lookup tables to the GPU */
+  public static void upload() {
+    if(!dirty) {
+      return;
+    }
+    synchronized(LOCK) {
+      if(cellTexture == null) {
+        cellTexture = uintTexture("HD cells", CELLS_X, CELLS_Y);
+        tableTexture = uintTexture("HD table", TABLE_W, MAX_IMAGES + MAX_ENTRIES);
+        clutTexture = uintTexture("HD palettes", 256, MAX_ENTRIES);
+      }
+      if(atlasTexture == null && !pending.isEmpty()) {
+        atlasTexture = Texture.create("HD atlas", builder -> {
+          builder.size(ATLAS, ATLAS);
+          builder.internalFormat(TextureInternalFormat.RGBA_8);
+          builder.dataFormat(TextureDataFormat.RGBA);
+          builder.dataType(TextureDataType.UBYTE);
+          builder.minFilter(true);
+          builder.magFilter(true);
+        });
+        atlasTexture.persistent = true;
+      }
+
+      for(final Pending p : pending) {
+        final Picture pic = p.picture();
+        final Entry e = p.entry();
+        atlasTexture.data(e.x(), e.y(), pic.width(), pic.height(), TextureDataType.UBYTE, pic.rgba());
+        // Repeat the outer rows and columns into the spare pixel so filtering at the edge stays inside
+        atlasTexture.data(e.x(), e.y() - 1, pic.width(), 1, TextureDataType.UBYTE, Arrays.copyOfRange(pic.rgba(), 0, pic.width()));
+        atlasTexture.data(e.x(), e.y() + pic.height(), pic.width(), 1, TextureDataType.UBYTE, Arrays.copyOfRange(pic.rgba(), (pic.height() - 1) * pic.width(), pic.height() * pic.width()));
+        final int[] left = new int[pic.height()];
+        final int[] right = new int[pic.height()];
+        for(int y = 0; y < pic.height(); y++) {
+          left[y] = pic.rgba()[y * pic.width()];
+          right[y] = pic.rgba()[y * pic.width() + pic.width() - 1];
+        }
+        atlasTexture.data(e.x() - 1, e.y(), 1, pic.height(), TextureDataType.UBYTE, left);
+        atlasTexture.data(e.x() + pic.width(), e.y(), 1, pic.height(), TextureDataType.UBYTE, right);
+      }
+      pending.clear();
+
+      // Tables: image rows first, then entry rows; palettes per entry
+      final int[] table = new int[TABLE_W * (MAX_IMAGES + MAX_ENTRIES)];
+      final int[] cluts = new int[256 * MAX_ENTRIES];
+      int entry = 0;
+      for(int i = 0; i < images.size(); i++) {
+        final Image image = images.get(i);
+        final int row = i * TABLE_W;
+        table[row] = image.vx;
+        table[row + 1] = image.vy;
+        table[row + 2] = image.vw;
+        table[row + 3] = image.vh;
+        table[row + 4] = image.bpp;
+        table[row + 5] = MAX_IMAGES + entry;
+        table[row + 6] = image.entries.size();
+        for(final Entry e : image.entries) {
+          final int er = (MAX_IMAGES + entry) * TABLE_W;
+          table[er] = e.clutX() & 0xffff;
+          table[er + 1] = e.clutY() & 0xffff;
+          table[er + 2] = e.x();
+          table[er + 3] = e.y();
+          table[er + 4] = e.w();
+          table[er + 5] = e.h();
+          table[er + 6] = image.pixelW;
+          table[er + 7] = image.pixelH;
+          System.arraycopy(e.clut(), 0, cluts, entry * 256, e.clut().length);
+          entry++;
+        }
+      }
+      cellTexture.data(0, 0, CELLS_X, CELLS_Y, TextureDataType.UINT, cells.clone());
+      tableTexture.data(0, 0, TABLE_W, MAX_IMAGES + MAX_ENTRIES, TextureDataType.UINT, table);
+      clutTexture.data(0, 0, 256, MAX_ENTRIES, TextureDataType.UINT, cluts);
+      dirty = false;
+    }
+  }
+
+  private static Texture uintTexture(final String name, final int w, final int h) {
+    final Texture texture = Texture.create(name, builder -> {
+      builder.size(w, h);
+      builder.internalFormat(TextureInternalFormat.R_32_UINT);
+      builder.dataFormat(TextureDataFormat.RED_INT);
+      builder.dataType(TextureDataType.UINT);
+    });
+    texture.persistent = true;
+    return texture;
+  }
+
+  /** Render thread: puts the lookup on texture units 2-5 for the 3D shaders */
+  public static void bind() {
+    if(cellTexture == null || atlasTexture == null) {
+      return;
+    }
+    cellTexture.use(2);
+    tableTexture.use(3);
+    atlasTexture.use(4);
+    clutTexture.use(5);
+  }
+}

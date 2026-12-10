@@ -45,6 +45,7 @@ uniform float bloom_threshold;
 uniform float bloom_radius;
 uniform vec4 turn_order_bounds;
 uniform int sceneLook; // 0 original, 1 soft, 2 crisp (SceneLook)
+uniform int sceneMips; // 1: the screen texture has mipmaps this frame (light spill)
 
 // Performs bilinear filtering manually on a texture
 vec4 textureBilinear(sampler2D tex, vec2 uv) {
@@ -159,6 +160,30 @@ vec3 lookSoft(vec2 uv, vec3 c) {
     }
   }
   c += glow / total * 0.9;
+
+  // Light spill: wide, soft light from fires and lamps falls on the dark surfaces around them. Read from small copies
+  // of the picture (1/16 and 1/32 of its height), so only larger bright, warm and saturated areas count.
+  if(sceneMips == 1) {
+    float base = log2(float(textureSize(screen, 0).y) / 75.0);
+    vec3 wide = vec3(0.0);
+    for(int level = 0; level < 2; level++) {
+      float lod = base + float(level);
+      vec2 stride = exp2(lod) * px;
+      vec3 sum = vec3(0.0);
+      for(int y = -1; y <= 1; y++) {
+        for(int x = -1; x <= 1; x++) {
+          sum += textureLod(screen, uv + vec2(float(x), float(y)) * stride, lod).rgb * (x == 0 && y == 0 ? 0.2 : 0.1);
+        }
+      }
+      wide += sum * (level == 0 ? 0.6 : 0.4);
+    }
+    float mx = max(wide.r, max(wide.g, wide.b));
+    float mn = min(wide.r, min(wide.g, wide.b));
+    float sat = mx > 0.0 ? (mx - mn) / mx : 0.0;
+    float warm = clamp((wide.r - wide.b) * 3.0, 0.0, 1.0);
+    vec3 spill = wide * smoothstep(0.35, 0.7, mx) * smoothstep(0.35, 0.7, sat) * warm;
+    c += spill * 0.5 * (1.0 - smoothstep(0.1, 0.6, luma(c)));
+  }
 
   float l = luma(c);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);

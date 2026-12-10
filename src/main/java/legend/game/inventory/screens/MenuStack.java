@@ -56,6 +56,16 @@ public class MenuStack {
     return screen;
   }
 
+  /** The open screen of that type nearest the top, or null */
+  public <T extends MenuScreen> T findScreen(final Class<T> type) {
+    for(final MenuScreen screen : this.screens) {
+      if(type.isInstance(screen)) {
+        return type.cast(screen);
+      }
+    }
+    return null;
+  }
+
   public void popScreen() {
     final MenuScreen screen = this.screens.pop();
     screen.setStack(null);

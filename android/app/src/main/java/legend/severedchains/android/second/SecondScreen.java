@@ -67,6 +67,10 @@ public final class SecondScreen {
     private MapView mapView;
     private BattleView battleView;
     private TextureView menuView;
+    private ShopView shopView;
+    /** Shop helper shown under the menu (GL thread's view of it) */
+    private boolean shopShown;
+    private int shopCounter;
     private android.widget.LinearLayout content;
     private TabBar tabBar;
     private PartyView partyView;
@@ -174,6 +178,9 @@ public final class SecondScreen {
                 SecondScreen.this.battleView = new BattleView(this.getContext());
                 SecondScreen.this.battleView.setVisibility(android.view.View.GONE);
                 root.addView(SecondScreen.this.battleView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                SecondScreen.this.shopView = new ShopView(this.getContext());
+                SecondScreen.this.shopView.setVisibility(android.view.View.GONE);
+                root.addView(SecondScreen.this.shopView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 root.addView(SecondScreen.this.turboButton, new FrameLayout.LayoutParams(TURBO_WIDTH, 88, android.view.Gravity.TOP | android.view.Gravity.END));
                 this.setContentView(root);
             }
@@ -198,6 +205,8 @@ public final class SecondScreen {
         this.mapView = null;
         this.battleView = null;
         this.menuView = null;
+        this.shopView = null;
+        this.shopShown = false;
         this.content = null;
         this.tabBar = null;
         this.partyView = null;
@@ -277,6 +286,16 @@ public final class SecondScreen {
             if(this.battleView != null) {
                 this.battleView.showTiming(timing);
             }
+        });
+    }
+
+    private void postShop(final ShopSnapshot shop, final int top) {
+        this.activity.runOnUiThread(() -> {
+            if(this.shopView == null) {
+                return;
+            }
+            this.shopView.setVisibility(shop != null ? android.view.View.VISIBLE : android.view.View.GONE);
+            this.shopView.show(shop, top);
         });
     }
 
@@ -448,6 +467,10 @@ public final class SecondScreen {
             if(hd != null) {
                 hd.maybeExport();
             }
+            final legend.severedchains.android.HdTextures textures = legend.severedchains.android.HdTextures.get();
+            if(textures != null) {
+                textures.maybeExport();
+            }
         }
 
         this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
@@ -463,13 +486,33 @@ public final class SecondScreen {
         final boolean menu = mode == SecondScreenMode.MAP_AND_MENUS && this.eglSurface != null && menuOpen && api.hasFrozenPicture();
         if(menu) {
             api.present(stretch, true);
-            final float aspect = (float)RENDERER.getNativeWidth() / RENDERER.getNativeHeight();
-            final String error = api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect);
+            // The menu covers the 2D layer's width: wider than 4:3 with 2D Widescreen Mode = Expanded
+            final float aspect = Math.min(RENDERER.getMenuWidth() / RENDERER.getNativeHeight(), (float)RENDERER.getRenderWidth() / RENDERER.getRenderHeight());
+            // Shops: the menu moves to the top and the shop helper fills the space below it
+            if(++this.shopCounter >= MAP_SAMPLE_INTERVAL || !this.shopShown) {
+                this.shopCounter = 0;
+                ShopSnapshot shop;
+                try {
+                    shop = ShopSnapshot.sample();
+                } catch(final RuntimeException e) {
+                    Log.w(TAG, "Shop sampling failed", e);
+                    shop = null;
+                }
+                if(shop != null || this.shopShown) {
+                    this.shopShown = shop != null;
+                    this.postShop(shop, Math.min(this.menuHeight, Math.round(this.menuWidth / aspect)));
+                }
+            }
+            final String error = api.presentTo(this.eglSurface, this.menuWidth, this.menuHeight, aspect, this.shopShown);
             if(error != null && this.menuErrorLogs < 10) {
                 this.menuErrorLogs++;
                 Log.w(TAG, "Menu copy to the lower screen failed: " + error);
             }
         } else {
+            if(this.shopShown) {
+                this.shopShown = false;
+                this.postShop(null, 0);
+            }
             api.present(stretch, false);
             // The field fades to black before a menu opens: keep the last picture from before the fade
             if(fullScreenEffect_800bb140._24 != 1) {

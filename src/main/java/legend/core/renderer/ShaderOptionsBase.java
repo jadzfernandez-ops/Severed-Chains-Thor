@@ -57,6 +57,22 @@ public class ShaderOptionsBase implements ShaderOptions {
     return this;
   }
 
+  private ShaderUniformInt hdOn;
+
+  /** HD scenery lookup (HdVram) for shaders that have it; units 2-5 are set up here once */
+  public ShaderOptionsBase hdUniform(final ShaderUniformInt hdOn) {
+    this.hdOn = hdOn;
+    return this;
+  }
+
+  /** On only for draws that read the game's own VRAM (not a model's private texture) while HD pictures are loaded */
+  public ShaderOptionsBase hd(final boolean on) {
+    if(this.hdOn != null) {
+      this.hdOn.set(on ? 1 : 0);
+    }
+    return this;
+  }
+
   @Override
   public void apply() {
 

@@ -173,9 +173,10 @@ public final class AndroidGlesRenderApi implements RenderApi {
 
     /**
      * Draws the host picture on another EGL window surface (second display), cropped to the centre {@code cropAspect}
-     * part (the 2D menu area) and fitted with black bars. GL thread; restores the current surfaces afterwards.
+     * part (the 2D menu area) and fitted with black bars; {@code alignTop} puts it at the top instead of the middle.
+     * GL thread; restores the current surfaces afterwards.
      */
-    public String presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect) {
+    public String presentTo(final android.opengl.EGLSurface target, final int width, final int height, final float cropAspect, final boolean alignTop) {
         if(!this.created || this.hostFbo == 0 || target == null || width <= 0 || height <= 0) {
             return "not ready";
         }
@@ -200,7 +201,7 @@ public final class AndroidGlesRenderApi implements RenderApi {
         final int dw = Math.round(sw * scale);
         final int dh = Math.round(this.hostHeight * scale);
         final int dx = (width - dw) / 2;
-        final int dy = (height - dh) / 2;
+        final int dy = alignTop ? height - dh : (height - dh) / 2; // GL rows count from the bottom
 
         final float[] clear = new float[4];
         GLES30.glGetFloatv(GLES30.GL_COLOR_CLEAR_VALUE, clear, 0);

@@ -139,6 +139,25 @@ public final class AndroidGlesTextureResource extends Texture {
         use(0);
     }
 
+    private boolean mipmapped;
+
+    @Override
+    public boolean mipmaps(final boolean on) {
+        if (!on && !mipmapped) return false;
+        use(0);
+        if (on) {
+            if (!mipmapped) {
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
+                mipmapped = true;
+            }
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D);
+            return true;
+        }
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, minFilter ? GLES30.GL_LINEAR : GLES30.GL_NEAREST);
+        mipmapped = false;
+        return false;
+    }
+
     @Override public TextureInternalFormat internalFormat() { return internalFormat; }
     @Override public TextureDataFormat dataFormat() { return dataFormat; }
     @Override public TextureDataType dataType() { return dataType; }

@@ -62,7 +62,7 @@ public final class HdBackgrounds implements SubmapHdPictures {
     }
 
     /** A picture scaled by a whole number from {@code width} x {@code height}; a few pixels' crop is tolerated (map fixes) */
-    private Picture load(final File file, final int width, final int height) {
+    static Picture load(final File file, final int width, final int height) {
         if(width <= 0 || height <= 0 || !file.isFile()) {
             return null;
         }
@@ -191,7 +191,7 @@ public final class HdBackgrounds implements SubmapHdPictures {
     }
 
     /** RGBA ints (game) -> PNG with alpha */
-    private static void write(final File file, final int[] rgba, final int width, final int height) throws IOException {
+    static void write(final File file, final int[] rgba, final int width, final int height) throws IOException {
         final int[] argb = new int[width * height];
         for(int n = 0; n < argb.length && n < rgba.length; n++) {
             final int c = rgba[n];

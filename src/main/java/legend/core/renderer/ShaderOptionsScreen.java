@@ -27,8 +27,9 @@ public class ShaderOptionsScreen implements ShaderOptions {
   private final ShaderUniformFloat bloomRadius;
   private final ShaderUniformVec4 turnOrderBounds;
   private final ShaderUniformInt sceneLook;
+  private final ShaderUniformInt sceneMips;
 
-  public ShaderOptionsScreen(final ShaderUniformInt enableCrt, final ShaderUniformFloat time, final ShaderUniformFloat scanlinesOpacity, final ShaderUniformFloat scanlinesWidth, final ShaderUniformFloat grilleOpacity, final ShaderUniformVec2 resolution, final ShaderUniformInt pixelate, final ShaderUniformInt roll, final ShaderUniformFloat rollSpeed, final ShaderUniformFloat rollSize, final ShaderUniformFloat rollVariation, final ShaderUniformFloat distortIntensity, final ShaderUniformFloat noiseOpacity, final ShaderUniformFloat noiseSpeed, final ShaderUniformFloat staticIntensity, final ShaderUniformFloat aberration, final ShaderUniformFloat brightness, final ShaderUniformInt discolour, final ShaderUniformFloat warpAmount, final ShaderUniformFloat vignetteIntensity, final ShaderUniformFloat vignetteOpacity, final ShaderUniformFloat bloomIntensity, final ShaderUniformFloat bloomThreshold, final ShaderUniformFloat bloomRadius, final ShaderUniformVec4 turnOrderBounds, final ShaderUniformInt sceneLook) {
+  public ShaderOptionsScreen(final ShaderUniformInt enableCrt, final ShaderUniformFloat time, final ShaderUniformFloat scanlinesOpacity, final ShaderUniformFloat scanlinesWidth, final ShaderUniformFloat grilleOpacity, final ShaderUniformVec2 resolution, final ShaderUniformInt pixelate, final ShaderUniformInt roll, final ShaderUniformFloat rollSpeed, final ShaderUniformFloat rollSize, final ShaderUniformFloat rollVariation, final ShaderUniformFloat distortIntensity, final ShaderUniformFloat noiseOpacity, final ShaderUniformFloat noiseSpeed, final ShaderUniformFloat staticIntensity, final ShaderUniformFloat aberration, final ShaderUniformFloat brightness, final ShaderUniformInt discolour, final ShaderUniformFloat warpAmount, final ShaderUniformFloat vignetteIntensity, final ShaderUniformFloat vignetteOpacity, final ShaderUniformFloat bloomIntensity, final ShaderUniformFloat bloomThreshold, final ShaderUniformFloat bloomRadius, final ShaderUniformVec4 turnOrderBounds, final ShaderUniformInt sceneLook, final ShaderUniformInt sceneMips) {
     this.enableCrt = enableCrt;
     this.time = time;
     this.scanlinesOpacity = scanlinesOpacity;
@@ -55,6 +56,13 @@ public class ShaderOptionsScreen implements ShaderOptions {
     this.bloomRadius = bloomRadius;
     this.turnOrderBounds = turnOrderBounds;
     this.sceneLook = sceneLook;
+    this.sceneMips = sceneMips;
+  }
+
+  /** Whether the screen texture has its smaller copies for the light spill this frame */
+  public ShaderOptionsScreen sceneMips(final boolean mips) {
+    this.sceneMips.set(mips ? 1 : 0);
+    return this;
   }
 
   public ShaderOptionsScreen sceneLook(final SceneLook look) {
