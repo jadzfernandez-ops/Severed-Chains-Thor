@@ -164,7 +164,16 @@ public class RenderEngine {
       final ShaderUniformFloat translucency = shader.uniformFloat("translucency");
       final ShaderUniformFloat alpha = shader.uniformFloat("alpha");
       final ShaderUniformFloat useTextureAlpha = shader.uniformFloat("useTextureAlpha");
-      return () -> new ShaderOptionsStandard(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, translucency, alpha, useTextureAlpha);
+      shader.uniformInt("hdCells").set(2);
+      shader.uniformInt("hdTable").set(3);
+      shader.uniformInt("hdAtlas").set(4);
+      shader.uniformInt("hdClut").set(5);
+      final ShaderUniformInt hdOn = shader.uniformInt("hdOn");
+      return () -> {
+        final ShaderOptionsStandard options = new ShaderOptionsStandard(modelIndex, recolour, uvOffset, clutOverride, tpageOverride, discardTranslucency, translucency, alpha, useTextureAlpha);
+        options.hdUniform(hdOn);
+        return options;
+      };
     }
   );
 

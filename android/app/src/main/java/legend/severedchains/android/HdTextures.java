@@ -129,6 +129,20 @@ public final class HdTextures implements HdVram.Pictures {
                 }
             }
         }
+        // Menu artwork and item icons (DRGN0/6665; the character portraits in it are skipped, see SItem.MENU_HD_SLICES)
+        try {
+            final FileData menu = Loader.loadFileSync("SECT/DRGN0.BIN/6665");
+            int menuPictures = 0;
+            for(final int offset : legend.game.SItem.MENU_HD_SLICES) {
+                if(offset < menu.size()) {
+                    menuPictures += this.exportTim(menu.slice(offset));
+                }
+            }
+            pictures += menuPictures;
+            Log.i(TAG, "Export: menus done, " + menuPictures + " pictures");
+        } catch(final RuntimeException e) {
+            Log.w(TAG, "Menu textures could not be exported", e);
+        }
         Log.i(TAG, "Export done: " + tims + " textures, " + pictures + " pictures, in " + this.export);
         if(!trigger.delete()) {
             Log.w(TAG, "Could not remove " + trigger);

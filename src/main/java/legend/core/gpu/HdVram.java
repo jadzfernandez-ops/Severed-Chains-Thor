@@ -263,6 +263,11 @@ public final class HdVram {
 
   /** A TIM the game just put in VRAM at its own place: use HD copies of it where the pack has them */
   public static void registerTim(final Tim tim) {
+    registerTim(tim, 0);
+  }
+
+  /** As {@link #registerTim(Tim)} for a TIM uploaded {@code dx} halfwords away from its own place (image and palette) */
+  public static void registerTim(final Tim tim, final int dx) {
     final Pictures source = pictures;
     if(source == null || !source.enabled()) {
       return;
@@ -272,13 +277,24 @@ public final class HdVram {
       return;
     }
     final Rect4i rect = tim.getImageRect();
+    if(rect.w <= 0 || rect.h <= 0) {
+      return;
+    }
     final int[] image = words(tim.getImageData(), rect.w * rect.h);
+    rect.x += dx;
     final long imageHash = hash(image);
     final int pixelW = rect.w * bpp.widthDivisor;
     final List<Entry> entries = new ArrayList<>();
     final List<Pending> uploads = new ArrayList<>();
+    final Rect4i clutRect = tim.hasClut() ? tim.getClutRect() : null;
+    if(clutRect != null) {
+      clutRect.x += dx;
+    }
     final List<Palette> palettes = bpp == Bpp.BITS_15 ? List.of(new Palette(-1, -1, new int[0])) :
-      tim.hasClut() ? palettes(bpp, tim.getClutRect(), words(tim.getClutData(), tim.getClutRect().w * tim.getClutRect().h)) : List.of();
+      clutRect != null ? palettes(bpp, clutRect, words(tim.getClutData(), clutRect.w * clutRect.h)) : List.of();
+    if(rect.x < 0 || rect.y < 0 || rect.x + rect.w > 1024 || rect.y + rect.h > 512) {
+      return;
+    }
 
     for(final Palette palette : palettes) {
       final String key = key(imageHash, bpp == Bpp.BITS_15 ? 0 : hash(palette.colours()), bpp);

@@ -777,6 +777,9 @@ public final class SItem {
     return 9 + a0 * 17;
   }
 
+  /** Menu file 6665: menu artwork, item icons and two small sheets; 0x83e0 (character portraits) is left out on purpose */
+  public static final int[] MENU_HD_SLICES = {0, 0x6200, 0x1_0460, 0x1_0580};
+
   public static void loadMenuAssets() {
     loadDrgnFileSync(0, 6665, data -> menuAssetsLoaded(data, 0));
     loadDrgnFileSync(0, 6666, data -> menuAssetsLoaded(data, 1));
@@ -792,6 +795,10 @@ public final class SItem {
       loadMenuTexture(data.slice(0x6200)); // Item textures
       loadMenuTexture(data.slice(0x1_0460));
       loadMenuTexture(data.slice(0x1_0580));
+      // Sharper menu artwork and item icons where the owner's HD pack has them (character portraits stay original)
+      for(final int offset : MENU_HD_SLICES) {
+        legend.core.gpu.HdVram.registerTim(new legend.game.tim.Tim(data.slice(offset)), -512);
+      }
     } else if(whichFile == 1) {
       //LAB_800fc9e4
       uiFile_800bdc3c = UiFile.fromFile(data);
