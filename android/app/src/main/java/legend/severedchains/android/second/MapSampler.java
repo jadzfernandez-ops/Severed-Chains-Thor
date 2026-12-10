@@ -377,6 +377,9 @@ final class MapSampler {
     }
 
     static boolean isChestOpened(final int flag) {
+        if(gameState_800babc8 == null) {
+            return false; // title screen: no save loaded yet
+        }
         final int[] flags = gameState_800babc8.chestFlags_1c4;
         final int word = flag >>> 5;
         return word < flags.length && (flags[word] & 1 << (flag & 0x1f)) != 0;
