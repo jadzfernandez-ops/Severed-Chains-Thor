@@ -727,8 +727,37 @@ public class RetailSubmap extends Submap {
     }
   }
 
+  /** Most parts a field object may have and still count as a prop (chest, door, sign...); people have more */
+  public static final int PROP_MAX_PARTS = 7;
+
+  /** True for a field object model with few parts: its texture may take an HD stand-in. People keep the original. */
+  public static boolean isProp(final CContainer model) {
+    return model != null && model.tmdPtr_00.tmd.objTable.length <= PROP_MAX_PARTS;
+  }
+
+  /** Field object textures used only by props (never by a person, never the overlay slot 16), for HD stand-ins */
+  private Set<Tim> propTextures() {
+    final java.util.Map<Tim, Boolean> props = new java.util.IdentityHashMap<>();
+    for(int pxlIndex = 0; pxlIndex < this.pxls.size(); pxlIndex++) {
+      final Tim tim = this.pxls.get(pxlIndex);
+      if(tim == null) {
+        continue;
+      }
+      final boolean prop = pxlIndex != 16 && pxlIndex < this.objects.size() && !this.sobjTextureOverrides.containsKey(pxlIndex) && isProp(this.objects.get(pxlIndex).model);
+      props.merge(tim, prop, Boolean::logicalAnd);
+    }
+    final Set<Tim> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    props.forEach((tim, prop) -> {
+      if(prop) {
+        out.add(tim);
+      }
+    });
+    return out;
+  }
+
   private void loadTextures() {
     final Set<Tim> visited = new HashSet<>();
+    final Set<Tim> props = this.propTextures();
 
     for(final UvAdjustmentMetrics14 uvAdjustment : this.uvAdjustments) {
       if(uvAdjustment.index != 0) {
@@ -747,6 +776,10 @@ public class RetailSubmap extends Submap {
 
           GPU.uploadData15(imageRect, tim.getImageData());
           GPU.uploadData15(clutRect, tim.getClutData());
+
+          if(props.contains(tim)) {
+            legend.core.gpu.HdVram.registerTim(tim);
+          }
         }
       }
     }

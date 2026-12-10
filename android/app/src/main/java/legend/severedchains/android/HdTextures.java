@@ -5,13 +5,21 @@ import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import legend.core.gpu.Bpp;
 import legend.core.gpu.HdVram;
 import legend.core.gpu.Rect4i;
 import legend.game.modding.coremod.CoreMod;
+import legend.game.types.NewRootStruct;
+import legend.game.submap.RetailSubmap;
+import legend.game.submap.SubmapCutInfo;
 import legend.game.submap.SubmapHdPictures;
+import legend.game.types.CContainer;
 import legend.game.tim.Tim;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
@@ -143,9 +151,89 @@ public final class HdTextures implements HdVram.Pictures {
         } catch(final RuntimeException e) {
             Log.w(TAG, "Menu textures could not be exported", e);
         }
+        pictures += this.exportProps();
         Log.i(TAG, "Export done: " + tims + " textures, " + pictures + " pictures, in " + this.export);
         if(!trigger.delete()) {
             Log.w(TAG, "Could not remove " + trigger);
+        }
+    }
+
+    /**
+     * Field object textures of every map on the added discs, only those used by props alone (same rule as the game:
+     * {@link RetailSubmap#isProp}); textures any person uses are left out. Map folders as in {@link HdBackgrounds}.
+     */
+    private int exportProps() {
+        try {
+            final NewRootStruct root = new NewRootStruct(Loader.loadFileSync("SUBMAP/NEWROOT.RDT"));
+            final Set<String> folders = new LinkedHashSet<>();
+            for(int cut = 0; cut < RetailSubmap.cutCount(); cut++) {
+                final SubmapCutInfo info = root.submapCutInfo_0000[cut];
+                for(final int packed : new int[] {info.earlyGameFile_00, info.lateGameFile_02}) {
+                    final int drgn = packed >>> 13;
+                    if(drgn < 0 || drgn > 3) {
+                        continue;
+                    }
+                    // Same arithmetic as NewRootStruct.getDrgnFile: assets and textures sit one folder after the background
+                    folders.add("SECT/DRGN2" + (drgn + 1) + ".BIN/" + ((packed & 0x1fff) * 3 + 5));
+                }
+            }
+            int maps = 0;
+            int textures = 0;
+            int pictures = 0;
+            int people = 0;
+            for(final String folder : folders) {
+                final List<FileData> assets;
+                final List<FileData> pxls;
+                try {
+                    assets = Loader.loadDirectorySync(folder);
+                    pxls = Loader.loadDirectorySync(folder + "/textures");
+                } catch(final RuntimeException e) {
+                    continue; // disc not added, or a map without objects
+                }
+                maps++;
+                final int objects = assets.size() / 33;
+                // Real texture index -> used by props only
+                final Map<Integer, Boolean> props = new HashMap<>();
+                for(int i = 0; i < pxls.size(); i++) {
+                    final FileData pxl = pxls.get(i);
+                    if(pxl == null) {
+                        continue;
+                    }
+                    final int real = pxl.real() ? i : pxl.realFileIndex();
+                    props.merge(real, i != 16 && i < objects && isProp(assets, i), Boolean::logicalAnd);
+                }
+                for(final Map.Entry<Integer, Boolean> entry : props.entrySet()) {
+                    if(!entry.getValue()) {
+                        people++;
+                        continue;
+                    }
+                    final int n = this.exportTim(pxls.get(entry.getKey()));
+                    if(n > 0) {
+                        textures++;
+                        pictures += n;
+                    }
+                }
+            }
+            Log.i(TAG, "Export: field objects done, " + maps + " maps, " + textures + " prop textures, " + pictures + " pictures, " + people + " textures of people skipped");
+            return pictures;
+        } catch(final RuntimeException e) {
+            Log.w(TAG, "Field object textures could not be exported", e);
+            return 0;
+        }
+    }
+
+    private static boolean isProp(final List<FileData> assets, final int object) {
+        try {
+            FileData model = assets.get(object * 33);
+            if(!model.real() && model.realFileIndex() >= 0) {
+                model = assets.get(model.realFileIndex());
+            }
+            if(model == null || !model.hasVirtualSize() || model.size() == 0) {
+                return false;
+            }
+            return RetailSubmap.isProp(new CContainer("export", new FileData(model.getBytes())));
+        } catch(final RuntimeException e) {
+            return false;
         }
     }
 
