@@ -96,8 +96,12 @@ public final class HdTextures implements HdVram.Pictures {
         }
         int tims = 0;
         int pictures = 0;
+        int skies = 0;
         for(int stage = 0; stage < STAGE_COUNT; stage++) {
             final List<FileData> files = folder(STAGE_FIRST + stage);
+            if(files != null && files.size() > 1 && this.exportSky(files.get(1))) {
+                skies++;
+            }
             if(files != null && files.size() > 2) {
                 final int n = this.exportTim(files.get(2));
                 if(n > 0) {
@@ -106,7 +110,7 @@ public final class HdTextures implements HdVram.Pictures {
                 }
             }
         }
-        Log.i(TAG, "Export: arenas done, " + tims + " textures");
+        Log.i(TAG, "Export: arenas done, " + tims + " textures, " + skies + " skies");
         final List<Integer> world = new ArrayList<>();
         world.add(WORLD_SHARED);
         for(int i = 0; i < WORLD_COUNT; i++) {
@@ -136,6 +140,34 @@ public final class HdTextures implements HdVram.Pictures {
             return Loader.loadDirectorySync("SECT/DRGN0.BIN/" + index);
         } catch(final RuntimeException e) {
             return null;
+        }
+    }
+
+    /** The sky behind an arena (file 1, MCQ) as one picture, {@code <hash>-sky.png}; false if there is none */
+    private boolean exportSky(final FileData file) {
+        try {
+            if(file == null || !file.hasVirtualSize() || file.size() < 0x2c) {
+                return false;
+            }
+            final int magic = file.readInt(0);
+            if(magic != (int)legend.game.types.McqHeader.MAGIC_1 && magic != (int)legend.game.types.McqHeader.MAGIC_2) {
+                return false;
+            }
+            final legend.game.types.McqHeader mcq = new legend.game.types.McqHeader(file);
+            final File out = new File(this.export, HdVram.skyKey(mcq) + ".png");
+            if(out.isFile()) {
+                return true;
+            }
+            final int[] rgba = HdVram.decodeSky(mcq);
+            if(rgba == null) {
+                Log.w(TAG, "Sky does not fit: " + mcq.screenWidth_14 + "x" + mcq.screenHeight_16 + " in " + mcq.vramWidth_08 + "x" + mcq.vramHeight_0a);
+                return false;
+            }
+            HdBackgrounds.write(out, rgba, mcq.screenWidth_14, mcq.screenHeight_16);
+            return true;
+        } catch(final IOException | RuntimeException e) {
+            Log.w(TAG, "Sky could not be exported", e);
+            return false;
         }
     }
 

@@ -28,6 +28,8 @@ public class BattlePreloadedEntities_18cb0 {
   public final BattleStage stage_963c = new BattleStage();
   public McqHeader stageMcq_9cb0;
   public Obj skyboxObj;
+  /** The owner's HD copy of the sky, drawn instead of the 16x16 VRAM tiles; null without one */
+  public legend.core.renderer.Texture skyHdTexture;
   public final MV skyboxTransforms = new MV();
 
   public AdditionHitProperties10 getHit(final int charSlot, final int hitNum) {

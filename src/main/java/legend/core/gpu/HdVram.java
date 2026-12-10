@@ -169,6 +169,98 @@ public final class HdVram {
     return out;
   }
 
+  /** The pack name of a battle sky (MCQ): FNV-1a 64 of its image data */
+  public static String skyKey(final legend.game.types.McqHeader mcq) {
+    return "%016x-sky".formatted(hash(words(mcq.imageData, mcq.vramWidth_08 * mcq.vramHeight_0a)));
+  }
+
+  /**
+   * A battle sky (MCQ) as one picture, screenWidth x screenHeight, decoded from the file the way McqBuilder lays out its 16x16
+   * tiles (4-bit, one palette row per tile). RGBA with colour 0 transparent. The MCQ is uploaded at a multiple of 64, so the
+   * texture page arithmetic works the same with the file's own coordinates. Null if it does not fit.
+   */
+  public static int[] decodeSky(final legend.game.types.McqHeader mcq) {
+    final int vw = mcq.vramWidth_08;
+    final int vh = mcq.vramHeight_0a;
+    final int width = mcq.screenWidth_14;
+    final int height = mcq.screenHeight_16;
+    if(vw <= 0 || vh <= 0 || width < 16 || height < 16) {
+      return null;
+    }
+    final int[] vram = words(mcq.imageData, vw * vh);
+    final int[] out = new int[width * height];
+
+    int clutX = mcq.clutX_0c;
+    int clutY = mcq.clutY_0e;
+    int u = mcq.u_10;
+    int v = mcq.v_12;
+    int vramX = u & 0x3c0;
+    final int vramY = v & 0x100;
+    u = u * 4 & 0xfc;
+
+    for(int chunkX = 0; chunkX < width; chunkX += 16) {
+      for(int chunkY = 0; chunkY < height; chunkY += 16) {
+        for(int py = 0; py < 16 && chunkY + py < height; py++) {
+          final int ty = vramY + (v + py & 0xff);
+          for(int px = 0; px < 16 && chunkX + px < width; px++) {
+            final int tu = u + px;
+            final int tx = vramX + (tu >> 2);
+            if(tx >= vw || ty >= vh) {
+              return null;
+            }
+            final int index = vram[ty * vw + tx] >>> ((tu & 3) << 2) & 0xf;
+            final int cx = clutX + index;
+            if(cx >= vw || clutY >= vh) {
+              return null;
+            }
+            final int colour = vram[clutY * vw + cx];
+            out[(chunkY + py) * width + chunkX + px] = colour == 0 ? 0 : 0xff00_0000 | MathHelper.colour15To24(colour) & 0xff_ffff;
+          }
+        }
+
+        v = v + 16 & 0xf0;
+        if(v == 0) {
+          u = u + 16 & 0xfc;
+          if(u == 0) {
+            vramX += 64;
+          }
+        }
+        clutY = clutY + 1 & 0xff;
+        if(clutY == 0) {
+          clutX += 16;
+        }
+        clutY |= vramY;
+      }
+    }
+    return out;
+  }
+
+  /** The HD copy of a battle sky as a texture, or null when the pack has none (or HD is off) */
+  public static Texture skyTexture(final legend.game.types.McqHeader mcq) {
+    final Pictures source = pictures;
+    if(source == null || !source.enabled()) {
+      return null;
+    }
+    try {
+      final Picture picture = source.find(skyKey(mcq), mcq.screenWidth_14, mcq.screenHeight_16);
+      if(picture == null) {
+        return null;
+      }
+      final Texture texture = Texture.create("Battle sky (HD)", builder -> {
+        builder.data(legend.core.DirectBuffers.ints(picture.width() * picture.height()), picture.width(), picture.height());
+        builder.internalFormat(TextureInternalFormat.RGBA_8);
+        builder.dataFormat(TextureDataFormat.RGBA);
+        builder.dataType(TextureDataType.UBYTE);
+      });
+      texture.data(0, 0, picture.width(), picture.height(), TextureDataType.UBYTE, picture.rgba());
+      LOGGER.info("HD battle sky %s (%dx%d)", skyKey(mcq), picture.width(), picture.height());
+      return texture;
+    } catch(final RuntimeException e) {
+      LOGGER.warn("HD battle sky failed", e);
+      return null;
+    }
+  }
+
   /** A TIM the game just put in VRAM at its own place: use HD copies of it where the pack has them */
   public static void registerTim(final Tim tim) {
     final Pictures source = pictures;

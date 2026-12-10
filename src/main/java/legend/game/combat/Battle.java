@@ -2479,6 +2479,10 @@ public class Battle extends EngineState<Battle> {
         battlePreloadedEntities_1f8003f4.skyboxObj.delete();
         battlePreloadedEntities_1f8003f4.skyboxObj = null;
       }
+      if(battlePreloadedEntities_1f8003f4.skyHdTexture != null) {
+        battlePreloadedEntities_1f8003f4.skyHdTexture.delete();
+        battlePreloadedEntities_1f8003f4.skyHdTexture = null;
+      }
 
       this.playerBattleScript_800c66fc = null;
 
@@ -2635,9 +2639,22 @@ public class Battle extends EngineState<Battle> {
       }
 
       if(battlePreloadedEntities_1f8003f4.skyboxObj == null) {
-        battlePreloadedEntities_1f8003f4.skyboxObj = new McqBuilder("Battle Skybox", mcq)
-          .vramOffset(320, 0)
-          .build();
+        // The owner's HD copy of the sky as one picture where the pack has one, else the game's 16x16 VRAM tiles
+        battlePreloadedEntities_1f8003f4.skyHdTexture = legend.core.gpu.HdVram.skyTexture(mcq);
+        if(battlePreloadedEntities_1f8003f4.skyHdTexture != null) {
+          final int offsetX = mcq.magic_00 == McqHeader.MAGIC_2 ? mcq.screenOffsetX_28 : 0;
+          final int offsetY = mcq.magic_00 == McqHeader.MAGIC_2 ? mcq.screenOffsetY_2a : 0;
+          battlePreloadedEntities_1f8003f4.skyboxObj = new legend.core.renderer.QuadBuilder("Battle Skybox (HD)")
+            .bpp(legend.core.gpu.Bpp.BITS_24)
+            .pos(offsetX, offsetY, 0.0f)
+            .posSize(mcq.screenWidth_14, mcq.screenHeight_16)
+            .uvSize(1.0f, 1.0f)
+            .build();
+        } else {
+          battlePreloadedEntities_1f8003f4.skyboxObj = new McqBuilder("Battle Skybox", mcq)
+            .vramOffset(320, 0)
+            .build();
+        }
       }
 
       this.mcqOffsetX_800c6774 += this.mcqStepX_800c676c;
@@ -2650,8 +2667,11 @@ public class Battle extends EngineState<Battle> {
 
       for(int i = -1; i < segments + 1; i++) {
         battlePreloadedEntities_1f8003f4.skyboxTransforms.transfer.set(-totalWidth / 2.0f + i * mcq.screenWidth_14 + x0, y, 60000.0f);
-        RENDERER.queueOrthoModel(battlePreloadedEntities_1f8003f4.skyboxObj, battlePreloadedEntities_1f8003f4.skyboxTransforms, QueuedModelStandard.class)
+        final QueuedModelStandard sky = RENDERER.queueOrthoModel(battlePreloadedEntities_1f8003f4.skyboxObj, battlePreloadedEntities_1f8003f4.skyboxTransforms, QueuedModelStandard.class)
           .monochrome(this.mcqColour_800fa6dc / 128.0f);
+        if(battlePreloadedEntities_1f8003f4.skyHdTexture != null) {
+          sky.texture(battlePreloadedEntities_1f8003f4.skyHdTexture);
+        }
       }
 
       //LAB_800c89d4
@@ -2684,6 +2704,10 @@ public class Battle extends EngineState<Battle> {
     if(battlePreloadedEntities_1f8003f4.skyboxObj != null) {
       battlePreloadedEntities_1f8003f4.skyboxObj.delete();
       battlePreloadedEntities_1f8003f4.skyboxObj = null;
+    }
+    if(battlePreloadedEntities_1f8003f4.skyHdTexture != null) {
+      battlePreloadedEntities_1f8003f4.skyHdTexture.delete();
+      battlePreloadedEntities_1f8003f4.skyHdTexture = null;
     }
 
     // GH#1931
