@@ -34,6 +34,10 @@ public final class HdVram {
     Picture find(String key, int width, int height);
     /** Whether HD copies should be used now (option) */
     boolean enabled();
+    /** Whether the pack holds a picture for this key, without reading it */
+    default boolean has(final String key) {
+      return true;
+    }
   }
 
   public static volatile Pictures pictures;
@@ -45,8 +49,18 @@ public final class HdVram {
   private static final int MAX_ENTRIES = 448;
   private static final int TABLE_W = 8;
   private static final int ATLAS = 4096;
+  /** Images with more palettes than this load a palette's picture only once something is built to draw with it */
+  private static final int LAZY_PALETTES = 16;
+  /** The shaders look at this many palettes per image */
+  private static final int MAX_IMAGE_ENTRIES = 32;
 
   private record Entry(int clutX, int clutY, int[] clut, int x, int y, int w, int h) { }
+  /** An image with many palettes (the battle HUD sheet: 93), whose pictures are loaded per palette on demand */
+  private record Lazy(int vx, int vy, int vw, int vh, int bpp, int pixelW, List<Palette> palettes, List<String> keys, boolean[] loaded) { }
+  private static final List<Lazy> lazy = new ArrayList<>();
+  private static volatile int lazyCount;
+  /** Palette positions (y * 1024 + x) that some mesh or GPU command was built to draw with */
+  private static final boolean[] wanted = new boolean[1024 * 512];
   private record Image(int vx, int vy, int vw, int vh, int bpp, int pixelW, int pixelH, List<Entry> entries, List<Pending> parts) { }
   private record Pending(Entry entry, Picture picture) { }
 
@@ -305,6 +319,10 @@ public final class HdVram {
     }
     final long imageHash = hash(image);
     final int pixelW = rect.w * bpp.widthDivisor;
+    if(bpp != Bpp.BITS_15 && palettes.size() > LAZY_PALETTES) {
+      registerLazy(source, bpp, rect, imageHash, pixelW, palettes);
+      return;
+    }
     final List<Entry> entries = new ArrayList<>();
     final List<Pending> uploads = new ArrayList<>();
 
@@ -358,6 +376,136 @@ public final class HdVram {
       any = true;
     }
     LOGGER.info("HD texture at %d,%d (%dx%d, %s): %d of %d palettes", rect.x, rect.y, pixelW, rect.h, bpp, entries.size(), palettes.size());
+  }
+
+  /**
+   * An image with many palettes: claim its cells now, but load a palette's picture only when a mesh or GPU command is
+   * built to draw with that palette ({@link #wantClut}). All of the HUD sheet's 93 pictures would need over five atlases.
+   */
+  private static void registerLazy(final Pictures source, final Bpp bpp, final Rect4i rect, final long imageHash, final int pixelW, final List<Palette> palettes) {
+    final List<Palette> available = new ArrayList<>();
+    final List<String> keys = new ArrayList<>();
+    for(final Palette palette : palettes) {
+      final String key = key(imageHash, hash(palette.colours()), bpp);
+      if(source.has(key)) {
+        available.add(palette);
+        keys.add(key);
+      }
+    }
+    if(available.isEmpty()) {
+      return;
+    }
+
+    final Lazy record = new Lazy(rect.x, rect.y, rect.w, rect.h, bpp.ordinal(), pixelW, available, keys, new boolean[available.size()]);
+    synchronized(LOCK) {
+      if(images.size() >= MAX_IMAGES && !compact(new ArrayList<>(), 0)) {
+        LOGGER.warn("HD texture at %d,%d does not fit the atlas", rect.x, rect.y);
+        return;
+      }
+      images.add(new Image(rect.x, rect.y, rect.w, rect.h, bpp.ordinal(), pixelW, rect.h, new ArrayList<>(), new ArrayList<>()));
+      final int index = images.size();
+      for(int cy = rect.y / CELL; cy <= (rect.y + rect.h - 1) / CELL && cy < CELLS_Y; cy++) {
+        for(int cx = rect.x / CELL; cx <= (rect.x + rect.w - 1) / CELL && cx < CELLS_X; cx++) {
+          cells[cy * CELLS_X + cx] = index;
+        }
+      }
+      lazy.removeIf(l -> l.vx() == record.vx() && l.vy() == record.vy());
+      lazy.add(record);
+      lazyCount = lazy.size();
+      dirty = true;
+      any = true;
+    }
+    LOGGER.info("HD texture at %d,%d (%dx%d, %s): %d of %d palettes, loaded when drawn", rect.x, rect.y, pixelW, rect.h, bpp, available.size(), palettes.size());
+
+    for(int i = 0; i < available.size(); i++) {
+      final Palette palette = available.get(i);
+      if(palette.x() >= 0 && palette.y() >= 0 && palette.x() < 1024 && palette.y() < 512 && wanted[palette.y() * 1024 + palette.x()]) {
+        loadLazy(record, i);
+      }
+    }
+  }
+
+  /** A mesh or GPU command was built to draw with the palette at {@code x, y}: load lazy pictures that use it */
+  public static void wantClut(final int x, final int y) {
+    if(x < 0 || y < 0 || x >= 1024 || y >= 512) {
+      return;
+    }
+    final int at = y * 1024 + x;
+    if(wanted[at]) {
+      return;
+    }
+    wanted[at] = true;
+    if(lazyCount == 0) {
+      return;
+    }
+    final List<Lazy> records;
+    synchronized(LOCK) {
+      records = new ArrayList<>(lazy);
+    }
+    for(final Lazy record : records) {
+      for(int i = 0; i < record.palettes().size(); i++) {
+        final Palette palette = record.palettes().get(i);
+        if(palette.x() == x && palette.y() == y) {
+          loadLazy(record, i);
+        }
+      }
+    }
+  }
+
+  /** Reads one palette's picture of a lazy image and adds it to the atlas */
+  private static void loadLazy(final Lazy record, final int index) {
+    final Pictures source = pictures;
+    if(source == null || record.loaded()[index]) {
+      return;
+    }
+    record.loaded()[index] = true;
+    final Picture picture;
+    try {
+      picture = source.find(record.keys().get(index), record.pixelW(), record.vh());
+    } catch(final RuntimeException e) {
+      LOGGER.warn("HD texture %s unreadable", record.keys().get(index), e);
+      return;
+    }
+    if(picture == null) {
+      return;
+    }
+    final Palette palette = record.palettes().get(index);
+    synchronized(LOCK) {
+      Image image = lazyImage(record);
+      if(image == null || image.entries().size() >= MAX_IMAGE_ENTRIES) {
+        return;
+      }
+      final List<Pending> one = new ArrayList<>();
+      one.add(new Pending(new Entry(palette.x(), palette.y(), palette.colours(), 0, 0, picture.width(), picture.height()), picture));
+      if(entryCount + 1 > MAX_ENTRIES || !place(one)) {
+        if(!compact(one, 1)) {
+          LOGGER.warn("HD texture at %d,%d palette %d,%d does not fit the atlas", record.vx(), record.vy(), palette.x(), palette.y());
+          return;
+        }
+        image = lazyImage(record);
+        if(image == null) {
+          return;
+        }
+      }
+      image.entries().add(one.get(0).entry());
+      image.parts().add(one.get(0));
+      entryCount++;
+      pending.add(one.get(0));
+      dirty = true;
+    }
+    LOGGER.info("HD texture at %d,%d: palette %d,%d loaded", record.vx(), record.vy(), palette.x(), palette.y());
+  }
+
+  /** The image of a lazy record while it still owns its VRAM cells, else null. Caller holds the lock. */
+  private static Image lazyImage(final Lazy record) {
+    for(int i = 0; i < images.size(); i++) {
+      final Image image = images.get(i);
+      if(image.vx() == record.vx() && image.vy() == record.vy() && image.vw() == record.vw() && image.vh() == record.vh() && image.bpp() == record.bpp()
+        && cells[(record.vy() / CELL) * CELLS_X + record.vx() / CELL] == i + 1) {
+        return image;
+      }
+    }
+    return null;
   }
 
   /** Shelf packing in the atlas; entries get their final place. Caller holds the lock. */
@@ -467,6 +615,8 @@ public final class HdVram {
     Arrays.fill(cells, 0);
     images.clear();
     pending.clear();
+    lazy.clear();
+    lazyCount = 0;
     entryCount = 0;
     shelfX = 0;
     shelfY = 0;

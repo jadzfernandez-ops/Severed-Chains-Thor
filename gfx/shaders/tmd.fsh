@@ -72,7 +72,7 @@ vec3 hdTexel(vec2 tpage, vec2 clut, int bpp, vec2 uvf, uint pixel, int p, vec3 o
   }
   int first = int(hdCell(5, img));
   int count = int(hdCell(6, img));
-  for(int k = 0; k < 16; k++) {
+  for(int k = 0; k < 32; k++) {
     if(k >= count) {
       break;
     }

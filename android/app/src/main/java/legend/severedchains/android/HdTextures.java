@@ -70,6 +70,11 @@ public final class HdTextures implements HdVram.Pictures {
     }
 
     @Override
+    public boolean has(final String key) {
+        return HdBackgrounds.picture(this.pack, key).isFile();
+    }
+
+    @Override
     public HdVram.Picture find(final String key, final int width, final int height) {
         final File file = HdBackgrounds.picture(this.pack, key);
         if(!file.isFile()) {

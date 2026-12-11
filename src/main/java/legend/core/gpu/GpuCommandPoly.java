@@ -152,6 +152,7 @@ public class GpuCommandPoly extends GpuCommand {
       throw new IllegalArgumentException("Invalid y " + y);
     }
 
+    HdVram.wantClut(x, y);
     this.clutX = x;
     this.clutY = y;
     this.textured = true;

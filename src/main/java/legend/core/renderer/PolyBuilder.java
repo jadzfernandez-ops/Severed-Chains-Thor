@@ -115,6 +115,7 @@ public class PolyBuilder {
   }
 
   public PolyBuilder clut(final int x, final int y) {
+    legend.core.gpu.HdVram.wantClut(x, y);
     this.current.clut.set(x, y);
     this.lastClut.set(x, y);
     this.flags |= TmdObjLoader.TEXTURED_FLAG;

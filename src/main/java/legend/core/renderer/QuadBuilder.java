@@ -148,6 +148,7 @@ public class QuadBuilder {
   }
 
   public QuadBuilder clut(final int x, final int y) {
+    legend.core.gpu.HdVram.wantClut(x, y);
     this.addFirstQuad();
     this.current.clut.set(x, y);
     this.flags |= TmdObjLoader.TEXTURED_FLAG;
