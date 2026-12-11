@@ -53,12 +53,18 @@ public final class HdBackgrounds implements SubmapHdPictures {
 
     @Override
     public Picture background(final String key, final int width, final int height) {
-        return this.load(new File(this.pack, key + "-bg.png"), width, height);
+        return this.load(picture(this.pack, key + "-bg"), width, height);
     }
 
     @Override
     public Picture foreground(final String key, final int index, final int width, final int height) {
-        return this.load(new File(this.pack, key + "-fg" + index + ".png"), width, height);
+        return this.load(picture(this.pack, key + "-fg" + index), width, height);
+    }
+
+    /** The pack file for a name: the WebP (much smaller) if there is one, else the PNG */
+    static File picture(final File pack, final String name) {
+        final File webp = new File(pack, name + ".webp");
+        return webp.isFile() ? webp : new File(pack, name + ".png");
     }
 
     /** A picture scaled by a whole number from {@code width} x {@code height}; a few pixels' crop is tolerated (map fixes) */
