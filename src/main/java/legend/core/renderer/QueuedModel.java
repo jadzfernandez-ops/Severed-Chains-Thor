@@ -88,6 +88,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
 
   public T clutOverride(final float x, final float y) {
     this.clutOverride.set(x, y);
+    legend.core.gpu.HdVram.wantClut((int)x, (int)y);
     //noinspection unchecked
     return (T)this;
   }

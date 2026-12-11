@@ -138,6 +138,7 @@ public final class TmdObjLoader {
 
             if(tmdVertexIndex == 0) {
               poly.clut = IoHelper.readUShort(data, primitivesOffset);
+              legend.core.gpu.HdVram.wantClut((poly.clut & 0x3f) * 16, poly.clut >>> 6 & 0x1ff);
             } else if(tmdVertexIndex == 1) {
               poly.tpage = IoHelper.readUShort(data, primitivesOffset);
 

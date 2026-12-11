@@ -319,7 +319,8 @@ public final class HdVram {
     }
     final long imageHash = hash(image);
     final int pixelW = rect.w * bpp.widthDivisor;
-    if(bpp != Bpp.BITS_15 && palettes.size() > LAZY_PALETTES) {
+    // Many palettes, or pictures that together would take over a quarter of the atlas (4x: 16 pixels per texel)
+    if(bpp != Bpp.BITS_15 && (palettes.size() > LAZY_PALETTES || palettes.size() > 1 && (long)pixelW * rect.h * 16 * palettes.size() > (long)ATLAS * ATLAS / 4)) {
       registerLazy(source, bpp, rect, imageHash, pixelW, palettes);
       return;
     }

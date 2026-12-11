@@ -1059,6 +1059,7 @@ public class RenderEngine {
   }
 
   public void addClutAnimation(final int originalX, final int originalY, final int replacementX, final int replacementY) {
+    legend.core.gpu.HdVram.wantClut(replacementX, replacementY);
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, originalX);
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, originalY);
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, replacementX);
