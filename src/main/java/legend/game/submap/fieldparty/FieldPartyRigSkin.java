@@ -110,7 +110,7 @@ public final class FieldPartyRigSkin {
       final String geometry = meshSha != null ? meshSha : BattleCalibrationFingerprint.sha256(Files.readAllBytes(assets.resolve("mesh.trls")));
       this.calibrationFingerprint = BattleCalibrationFingerprint.of(bindBytes, geometry, weightBytes);
       final Path manifestFile = assets.resolve("manifest.json");
-      final JsonObject manifest = Files.isRegularFile(manifestFile) ? JsonParser.parseString(Files.readString(manifestFile)).getAsJsonObject() : new JsonObject();
+      final JsonObject manifest = Files.isRegularFile(manifestFile) ? JsonParser.parseString(legend.core.FilesCompat.readString(manifestFile)).getAsJsonObject() : new JsonObject();
       this.importedCalibration = manifest.has("studio_only_imported") && manifest.get("studio_only_imported").getAsBoolean();
     } else {
       this.calibrationFingerprint = "";

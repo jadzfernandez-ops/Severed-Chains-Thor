@@ -44,7 +44,7 @@ public final class ReleaseExtraction {
     Config.enableLowMemoryUnpacker();
     Unpacker.unpackFromDiscs(discs);
     final Path files = output.resolve("files");
-    require(Files.readString(files.resolve("version")).strip().equals("5"), "Unpacker did not complete extraction version 5");
+    require(legend.core.FilesCompat.readString(files.resolve("version")).strip().equals("5"), "Unpacker did not complete extraction version 5");
     new ScriptPatcher(Path.of("patches"), Path.of("files"), Path.of("files/patches/cache"), Path.of("files/patches/backups")).apply();
     System.out.println("Verifying original game resources... This can take several minutes.");
     final var profile = new RetailNativeProfile(ReleaseRuntime.resource("retail-native-profile-v1.json")).verify(files, System.out::println);

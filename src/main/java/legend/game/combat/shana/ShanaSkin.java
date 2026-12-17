@@ -26,7 +26,7 @@ public final class ShanaSkin {
   private final ShanaArmBlend armBlend;
   public ShanaSkin(float[] vertices,Path folder) throws Exception {
     source=vertices.clone();int nv=vertices.length/16;indices=new int[nv][4];weights=new float[nv][4];
-    var j=JsonParser.parseString(Files.readString(folder.resolve("bind.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("bind.json"))).getAsJsonObject();
     boolean sourceMatches=j.has("source_glb_sha256")?ShanaBattleModel.GLB_SHA.equals(j.get("source_glb_sha256").getAsString()):j.has("source_fbx_sha256")&&ShanaBattleModel.SOURCE_SHA.equals(j.get("source_fbx_sha256").getAsString());
     if(j.get("version").getAsInt()!=1 || j.get("native_part_count").getAsInt()!=20 || !sourceMatches)throw new IOException("Wrong Shana bind");
     if(!ShanaBattleModel.hash(folder.resolve("mesh.trls")).equals(j.get("mesh_sha256").getAsString()))throw new IOException("Wrong bind geometry");

@@ -20,7 +20,7 @@ public final class MeruSkin {
 
   public MeruSkin(float[] vertices,Path folder) throws Exception {
     source=vertices.clone();int count=source.length/16;indices=new int[count][4];weights=new float[count][4];
-    var j=JsonParser.parseString(Files.readString(folder.resolve("bind.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("bind.json"))).getAsJsonObject();
     if(j.get("version").getAsInt()!=1||j.get("native_part_count").getAsInt()!=22
       ||!MeruBattleModel.GLB_SHA.equals(j.get("source_glb_sha256").getAsString())
       ||!MeruBattleModel.hash(folder.resolve("mesh.trls")).equals(j.get("mesh_sha256").getAsString())

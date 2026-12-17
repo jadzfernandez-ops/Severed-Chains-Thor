@@ -165,7 +165,7 @@ final class AlbertFieldModel {
 
   /** Checks every payload hash against the manifest; the mod separately checks source and native identity. */
   static com.google.gson.JsonObject verify(Path assets) throws Exception {
-    var manifest = JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     var files = manifest.getAsJsonObject("files");
     if(manifest.get("version").getAsInt() != 1 || !"albert".equals(manifest.get("character").getAsString()) ||
       !VERSION_BASELINE.equals(manifest.get("baseline_commit").getAsString()) || !files.keySet().containsAll(FILES) ||

@@ -60,7 +60,7 @@ final class RetailNativeProfile {
 
   static void sentinels(final Path root) throws IOException {
     final Path version = root.resolve("version");
-    require(Files.isRegularFile(version, LinkOption.NOFOLLOW_LINKS) && Files.readString(version).strip().equals("5"),
+    require(Files.isRegularFile(version, LinkOption.NOFOLLOW_LINKS) && legend.core.FilesCompat.readString(version).strip().equals("5"),
         "Select an extracted version-5 NTSC-U files directory: " + root);
     ReleaseFiles.verifiedMember(root, DART, DART_SHA);
     ReleaseFiles.verifiedMember(root, "player_combat_script", "0f24cd26638b67e658c206ed49bc9f8cc52f87197b021f427fcd9fb0c6fb836b");

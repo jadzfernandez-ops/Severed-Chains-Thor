@@ -101,7 +101,7 @@ public final class ExportProductionPreview {
     final byte[] bindBytes = Files.readAllBytes(rigDir.resolve("bind.json"));
     final JsonObject bind = JsonParser.parseString(new String(bindBytes, StandardCharsets.UTF_8)).getAsJsonObject();
     final String sourceSha = bind.get("source_sha256").getAsString();
-    final JsonObject clip = JsonParser.parseString(Files.readString(nativeClipFile)).getAsJsonObject();
+    final JsonObject clip = JsonParser.parseString(legend.core.FilesCompat.readString(nativeClipFile)).getAsJsonObject();
     if(clip.has("baseline") && !clip.get("baseline").getAsString().equals("native")) {
       throw new IOException("The source clip is not a native clip");
     }
@@ -372,7 +372,7 @@ public final class ExportProductionPreview {
     ExportBattleAnimation.writeJson(outFile, clip);
     report.insert(0, String.format("Production baseline %s: %d keys, captured %d (duplicates consistent %d), missing %d, ambiguous %d; clip draws in capture %d, fractional %d, wrap %d; skin %s; corrections %s; identity %s%n",
       outFile, keyCount, captured, duplicates, missing, ambiguous, ofClip, fractional, wrap, skinMode, correctionsId, identity));
-    Files.writeString(Path.of(outFile + ".report.txt"), report.toString());
+    legend.core.FilesCompat.writeString(Path.of(outFile + ".report.txt"), report.toString());
     System.out.print(report);
     return strict && (missing > 0 || ambiguous > 0) ? 3 : 0;
   }

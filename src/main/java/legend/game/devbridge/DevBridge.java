@@ -127,7 +127,7 @@ public final class DevBridge {
       try(var list = Files.newDirectoryStream(dir, "session-*.json")) {
         for(final Path p : list) {
           try {
-            final long pid = com.google.gson.JsonParser.parseString(Files.readString(p)).getAsJsonObject().get("pid").getAsLong();
+            final long pid = com.google.gson.JsonParser.parseString(legend.core.FilesCompat.readString(p)).getAsJsonObject().get("pid").getAsLong();
             if(!legend.core.ProcessIds.exists(pid)) {
               Files.deleteIfExists(p);
             }
@@ -150,7 +150,7 @@ public final class DevBridge {
       Files.createDirectories(abs.getParent());
     }
     final Path tmp = abs.resolveSibling(abs.getFileName() + ".tmp");
-    Files.writeString(tmp, j.toString());
+    legend.core.FilesCompat.writeString(tmp, j.toString());
     Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
   }
 

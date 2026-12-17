@@ -35,7 +35,7 @@ public final class DevelopmentAssetSource {
     if(source.equals(Unpacker.ROOT.toAbsolutePath().normalize()) || !source.getFileName().toString().equals("files")) {
       throw new IOException("Read-only source must be a separate extracted files directory");
     }
-    if(!Files.readString(source.resolve("version")).strip().equals("5")) {
+    if(!legend.core.FilesCompat.readString(source.resolve("version")).strip().equals("5")) {
       throw new IOException("Read-only assets have incompatible extraction version");
     }
     if(!Files.isRegularFile(source.getParent().resolve("lod-game-affcef0cba71819515fdf05521c1fedb1d7a92f0.jar"))) {

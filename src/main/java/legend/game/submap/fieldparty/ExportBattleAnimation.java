@@ -93,7 +93,7 @@ public final class ExportBattleAnimation {
       throw new IllegalArgumentException("Usage: --rig <dir> --character <name> --anim <file> --out <file> [--model <file>] [--weapon <dir>] [--clip-type <type>] [--addition <id>] [--drgn-dir <dir>] [--slot <idx>] [--key <idx>] [--fps <15.0>] [--ground <false|true>] [--root-motion <true|false>]");
     }
 
-    final JsonObject bind = JsonParser.parseString(Files.readString(rigDir.resolve("bind.json"))).getAsJsonObject();
+    final JsonObject bind = JsonParser.parseString(legend.core.FilesCompat.readString(rigDir.resolve("bind.json"))).getAsJsonObject();
     final int version = bind.get("version").getAsInt();
     final String sourceSha = bind.get("source_sha256").getAsString();
 
@@ -625,7 +625,7 @@ public final class ExportBattleAnimation {
     if(abs.getParent() != null) {
       Files.createDirectories(abs.getParent());
     }
-    Files.writeString(abs, new GsonBuilder().setPrettyPrinting().create().toJson(doc), StandardCharsets.UTF_8);
+    legend.core.FilesCompat.writeString(abs, new GsonBuilder().setPrettyPrinting().create().toJson(doc), StandardCharsets.UTF_8);
   }
 
   private record WeaponAttach(String handJoint, Vector3f handPoint, boolean hasHandPoint, String handJoint2, Vector3f handPoint2, boolean hasHand2Point, int nativePart) {
@@ -634,7 +634,7 @@ public final class ExportBattleAnimation {
       if(!Files.exists(p)) {
         return new WeaponAttach("RightHand", new Vector3f(), false, null, new Vector3f(), false, -1);
       }
-      final JsonObject a = JsonParser.parseString(Files.readString(p)).getAsJsonObject();
+      final JsonObject a = JsonParser.parseString(legend.core.FilesCompat.readString(p)).getAsJsonObject();
       final String hj = a.has("hand_joint") ? a.get("hand_joint").getAsString() : "RightHand";
       final boolean has1 = a.has("hand_joint_point") && a.get("hand_joint_point").isJsonArray();
       final Vector3f hp = has1 ? readVec3(a.getAsJsonArray("hand_joint_point")) : new Vector3f();

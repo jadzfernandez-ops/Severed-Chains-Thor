@@ -122,7 +122,7 @@ final class ImportedBattlePackage {
       if(!java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) || java.nio.file.Files.size(file) > 16) {
         return null;
       }
-      return switch(java.nio.file.Files.readString(file).trim()) {
+      return switch(legend.core.FilesCompat.readString(file).trim()) {
         case "open" -> Boolean.TRUE;
         case "curled" -> Boolean.FALSE;
         default -> null;

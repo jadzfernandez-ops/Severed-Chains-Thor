@@ -118,7 +118,7 @@ public final class PoseCorrections {
         try(java.util.stream.Stream<Path> files = Files.list(Path.of(dir))) {
           for(final Path f : files.filter(x -> x.getFileName().toString().endsWith(".json")).sorted().toList()) {
             try {
-              accepted.add(parse(Files.readString(f, StandardCharsets.UTF_8)));
+              accepted.add(parse(legend.core.FilesCompat.readString(f, StandardCharsets.UTF_8)));
             } catch(final Exception e) {
               LOGGER.warn("Accepted pose corrections file {} ignored: {}", f.getFileName(), e.toString());
             }
@@ -167,7 +167,7 @@ public final class PoseCorrections {
       lastModified = modified;
       lastLength = length;
       try {
-        last = parse(Files.readString(p, StandardCharsets.UTF_8));
+        last = parse(legend.core.FilesCompat.readString(p, StandardCharsets.UTF_8));
       } catch(final Exception e) {
         LOGGER.warn("Pose corrections file invalid; keeping the last valid settings: {}", e.toString());
       }
@@ -219,7 +219,7 @@ public final class PoseCorrections {
   public static void write(final Path target, final Snapshot snapshot) throws java.io.IOException {
     Files.createDirectories(target.toAbsolutePath().getParent());
     final Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-    Files.writeString(tmp, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(snapshot.toJson()), StandardCharsets.UTF_8);
+    legend.core.FilesCompat.writeString(tmp, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(snapshot.toJson()), StandardCharsets.UTF_8);
     // On Windows the replace can fail while the game is reading the target at that instant: retry briefly, then fall back to a plain replace.
     java.io.IOException failure = null;
     for(int attempt = 0; attempt < 20; attempt++) {

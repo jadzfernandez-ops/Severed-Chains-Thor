@@ -102,7 +102,7 @@ public final class PoseStudioFieldPose {
   }
 
   public static PoseStudioFieldPose load(final Path file, final FieldPartyRigSkin rig, final String expectedSourceSha) throws IOException {
-    return parse(Files.readString(file), file.toString(), rig, expectedSourceSha);
+    return parse(legend.core.FilesCompat.readString(file), file.toString(), rig, expectedSourceSha);
   }
 
   static PoseStudioFieldPose parse(final String json, final String label, final FieldPartyRigSkin rig, final String expectedSourceSha) throws IOException {

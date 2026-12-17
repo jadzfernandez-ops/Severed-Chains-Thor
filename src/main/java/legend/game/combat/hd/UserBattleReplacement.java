@@ -37,7 +37,7 @@ public final class UserBattleReplacement {
     requirePlain(absolute, true);
     final Path marker = absolute.resolve(".hd-state-v1");
     requirePlain(marker, false);
-    if(!"sc-hd-m3-2b".equals(Files.readString(marker).strip())) {
+    if(!"sc-hd-m3-2b".equals(legend.core.FilesCompat.readString(marker).strip())) {
       throw new IOException("Choose a prepared game state folder.");
     }
     final Path root = absolute.resolve(DIRECTORY);

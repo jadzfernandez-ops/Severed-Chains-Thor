@@ -262,7 +262,7 @@ public final class ReleaseRuntime {
   private static void verifyState(final Path state) throws IOException {
     final Path marker = state.resolve(".hd-state-v1");
     require(Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
-        && Files.readString(marker).strip().equals("sc-hd-m3-2b"), "Choose a prepared M3-2B state directory: " + state);
+        && legend.core.FilesCompat.readString(marker).strip().equals("sc-hd-m3-2b"), "Choose a prepared M3-2B state directory: " + state);
     for(final String forbidden : new String[]{"files", "isos"}) {
       require(Files.notExists(state.resolve(forbidden), LinkOption.NOFOLLOW_LINKS), "Move the " + forbidden + " directory outside release state");
     }
@@ -317,7 +317,7 @@ public final class ReleaseRuntime {
   }
 
   private static JsonObject readObject(final Path path) throws IOException {
-    return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+    return JsonParser.parseString(legend.core.FilesCompat.readString(path)).getAsJsonObject();
   }
 
   static void activate(final Prepared prepared, final boolean hd) {
@@ -489,7 +489,7 @@ public final class ReleaseRuntime {
       }
       final Path temp = Files.createTempFile(root, ".draw-", ".tmp");
       try {
-        Files.writeString(temp, packageId + "\n" + legend.core.ProcessIds.current() + "\n" + start.get() + "\n", StandardCharsets.US_ASCII);
+        legend.core.FilesCompat.writeString(temp, packageId + "\n" + legend.core.ProcessIds.current() + "\n" + start.get() + "\n", StandardCharsets.US_ASCII);
         Files.move(temp, receipt, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
       } finally {
         Files.deleteIfExists(temp);

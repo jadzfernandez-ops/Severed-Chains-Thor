@@ -81,7 +81,7 @@ public final class UserWeaponReplacement {
       Verified result = verify(dir, c, sha, pull);
       if(!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) requirePlain(file, false);
       temp = Files.createTempFile(root, ".weapon-", ".tmp");
-      Files.writeString(temp, c.nativeModelSha256() + " " + c.propPart() + " " + sha + (pull ? " auto" : " rigid"));
+      legend.core.FilesCompat.writeString(temp, c.nativeModelSha256() + " " + c.propPart() + " " + sha + (pull ? " auto" : " rigid"));
       Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
       return result;
     } finally {

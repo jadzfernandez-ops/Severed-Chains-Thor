@@ -57,7 +57,7 @@ public final class HdBattleCapture {
       if(id < 0) {
         LABELS.add(label);
         id = LABELS.size() - 1;
-        Files.writeString(Path.of(PATH + ".labels"), String.join("\n", LABELS));
+        legend.core.FilesCompat.writeString(Path.of(PATH + ".labels"), String.join("\n", LABELS));
       }
       lastLabel = id;
       recordCount++;

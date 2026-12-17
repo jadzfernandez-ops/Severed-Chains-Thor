@@ -175,6 +175,9 @@ tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
     exclude("legend/core/UpdaterApplication.java")
     exclude("legend/core/UpdaterController.java")
     exclude("legend/core/UpdaterMain.java")
+    // LOD HD Player: Windows setup entry (needs legend.game.Main) and the Assimp GLB import of a development probe
+    exclude("legend/game/release/ReleaseExtraction.java")
+    exclude("legend/game/combat/trellis/TrellisGlbImport.java")
 }
 
 dependencies {

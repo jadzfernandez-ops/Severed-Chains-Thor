@@ -72,12 +72,12 @@ final class RigBowBattleHdModel implements HdBattleBody {
     this.label = label;
     this.nativeParts = nativeParts;
     this.charId = charId;
-    final var manifest = JsonParser.parseString(Files.readString(body.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(body, manifest, Set.of("mesh.trls", "basecolor.png", "native-weights.bin", "bind.json"));
     if(!sourceSha.equals(manifest.get("source_sha256").getAsString())) {
       throw new IOException("Battle HD body is not the accepted field " + label);
     }
-    final var bind = JsonParser.parseString(Files.readString(body.resolve("bind.json"))).getAsJsonObject();
+    final var bind = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("bind.json"))).getAsJsonObject();
     if(bind.get("native_parts").getAsInt() != nativeParts || !bind.get("native_sha256").getAsString().equals(manifest.get("native_sha256").getAsString())) {
       throw new IOException("Battle HD bind is not for the " + nativeParts + "-part battle " + label);
     }
@@ -119,7 +119,7 @@ final class RigBowBattleHdModel implements HdBattleBody {
     if(bowDir != null && (imported || RigBattleHdModel.isStudioCalibrated(bind))) {
       this.palmPoint = HandFit.palmCrease(this.skin, "Left");
     } else if(bowDir != null) {
-      final var attach = JsonParser.parseString(Files.readString(bowDir.resolve("attach.json"))).getAsJsonObject();
+      final var attach = JsonParser.parseString(legend.core.FilesCompat.readString(bowDir.resolve("attach.json"))).getAsJsonObject();
       if(attach.has("hand_joint_point") && "LeftHand".equals(attach.get("hand_joint").getAsString())) {
         final var pt = attach.getAsJsonArray("hand_joint_point");
         this.palmPoint = new Vector3f(pt.get(0).getAsFloat(), pt.get(1).getAsFloat(), pt.get(2).getAsFloat());

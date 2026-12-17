@@ -187,12 +187,12 @@ public final class HdBattleCorrections implements FieldPartyRigSkin.Corrector {
   private static final float RETWIST_MAX = (float)Math.toRadians(Double.parseDouble(System.getProperty("hdbattle.retwistMax", "100")));
 
   public HdBattleCorrections(final Path dir, final FieldPartyRigSkin rig, final Path bind) throws IOException {
-    final var manifest = JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(dir, manifest, Set.of("corrections.json"));
     if(!HdBattleFiles.hash(bind).equals(manifest.get("body_bind_sha256").getAsString())) {
       throw new IOException("Corrections are not for this body");
     }
-    final JsonObject c = JsonParser.parseString(Files.readString(dir.resolve("corrections.json"))).getAsJsonObject();
+    final JsonObject c = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("corrections.json"))).getAsJsonObject();
     rig.setDualQuaternion(c.has("dual_quaternion") && c.get("dual_quaternion").getAsBoolean());
     this.elbowClearance = c.has("elbow_clearance") && c.get("elbow_clearance").getAsBoolean();
     final int leftArmIdx = rig.jointIndex("LeftArm"), rightArmIdx = rig.jointIndex("RightArm");

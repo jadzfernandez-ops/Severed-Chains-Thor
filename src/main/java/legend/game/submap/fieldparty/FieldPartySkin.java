@@ -40,7 +40,7 @@ public final class FieldPartySkin {
   }
   public FieldPartySkin(float[] vertices,Path assets,String expectedSource) throws IOException {
     source=vertices.clone();count=vertices.length/16;
-    var bind=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    var bind=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     if(!expectedSource.equals(bind.get("source_sha256").getAsString())||bind.get("version").getAsInt()!=2)throw new IOException("Wrong party field bind source/version");
     nativeParts=15;
     if(!"proper_rotation_positive_axial_scale".equals(bind.get("endpoint_mode").getAsString()))throw new IOException("Wrong endpoint algorithm");

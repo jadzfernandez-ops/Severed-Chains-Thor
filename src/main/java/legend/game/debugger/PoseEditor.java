@@ -260,7 +260,7 @@ public final class PoseEditor {
   private PoseCorrections.Snapshot readSavedOrBaseline() {
     try {
       if(Files.exists(this.saved)) {
-        final PoseCorrections.Snapshot s = PoseCorrections.parse(Files.readString(this.saved));
+        final PoseCorrections.Snapshot s = PoseCorrections.parse(legend.core.FilesCompat.readString(this.saved));
         if(s.spec().equals(SPEC) && s.nativeSha().equals(NATIVE_SHA)) {
           this.say("Loaded saved settings");
           return s;
@@ -320,7 +320,7 @@ public final class PoseEditor {
 
   private void loadSaved() {
     try {
-      this.setAll(PoseCorrections.parse(Files.readString(this.saved)));
+      this.setAll(PoseCorrections.parse(legend.core.FilesCompat.readString(this.saved)));
       this.say("Loaded " + this.saved.getFileName());
     } catch(final Exception e) {
       this.say("Load failed: " + e.getMessage());

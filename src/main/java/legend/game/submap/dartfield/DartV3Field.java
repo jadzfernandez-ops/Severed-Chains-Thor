@@ -91,14 +91,14 @@ public final class DartV3Field {
 
   /** Verifies the payload and builds the source rig for {@code form}. No renderer resources are created. */
   static Loaded load(final Path assets, final FieldFamilyCatalog.Form form) throws IOException {
-    final JsonObject manifest = JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    final JsonObject manifest = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     for(final String name : new String[] {"mesh.trls", "basecolor.png", "native-weights.bin", "bind.json"}) {
       final var recorded = manifest.getAsJsonObject("files").get(name);
       if(recorded == null || !recorded.getAsString().equals(hash(assets.resolve(name)))) {
         throw new IOException("Dart V3 field asset hash mismatch: " + name);
       }
     }
-    final JsonObject bind = JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    final JsonObject bind = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     final String standing = FieldFamilyCatalog.dart().reference().modelSha256();
     if(!SOURCE_SHA.equals(manifest.get("source_sha256").getAsString())
       || !standing.equals(manifest.get("native_sha256").getAsString())

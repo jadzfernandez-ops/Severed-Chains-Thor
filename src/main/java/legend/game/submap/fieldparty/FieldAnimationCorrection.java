@@ -257,7 +257,7 @@ public final class FieldAnimationCorrection {
   ) throws IOException {
     final String text;
     try {
-      text = Files.readString(file);
+      text = legend.core.FilesCompat.readString(file);
     } catch(final Exception e) {
       throw new IOException("Malformed animation correction JSON: " + file, e);
     }

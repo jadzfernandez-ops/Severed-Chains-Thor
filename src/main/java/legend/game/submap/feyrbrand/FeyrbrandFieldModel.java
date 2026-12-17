@@ -20,7 +20,7 @@ public final class FeyrbrandFieldModel {
   public long skinNanos,uploadNanos;
   public static String hash(Path p)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(p)));}
   public static TrellisMeshData verifiedData(Path assets,Path master)throws Exception {
-    var j=JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     final boolean sourceMatches = ReleaseRuntime.enabled()
       ? ReleaseRuntime.matchesLineage(assets, FeyrbrandSkin.SOURCE_SHA)
       : master != null && FeyrbrandSkin.SOURCE_SHA.equals(hash(master));

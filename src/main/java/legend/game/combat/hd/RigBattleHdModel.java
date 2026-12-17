@@ -121,7 +121,7 @@ final class RigBattleHdModel implements HdBattleBody {
   }
 
   private static boolean correctionsBoundTo(final Path corrections, final Path bind) throws IOException {
-    final var manifest = JsonParser.parseString(Files.readString(corrections.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(corrections.resolve("manifest.json"))).getAsJsonObject();
     return HdBattleFiles.hash(bind).equals(manifest.get("body_bind_sha256").getAsString());
   }
 
@@ -159,10 +159,10 @@ final class RigBattleHdModel implements HdBattleBody {
     final boolean imported = !importedPackageId.isEmpty();
     this.charId = charId;
     this.importedPackageId = importedPackageId;
-    final var manifest = JsonParser.parseString(Files.readString(body.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(body, manifest, Set.of("mesh.trls", "basecolor.png", "native-weights.bin", "bind.json"));
     final String bodySource = bodySource(sourceSha, manifest.get("source_sha256").getAsString(), label);
-    final var bind = JsonParser.parseString(Files.readString(body.resolve("bind.json"))).getAsJsonObject();
+    final var bind = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("bind.json"))).getAsJsonObject();
     if(bind.get("native_parts").getAsInt() != nativeParts || !bind.get("native_sha256").getAsString().equals(manifest.get("native_sha256").getAsString())) {
       throw new IOException("Battle HD bind is not for the " + nativeParts + "-part battle " + label);
     }
@@ -195,7 +195,7 @@ final class RigBattleHdModel implements HdBattleBody {
       this.edges = list.stream().mapToInt(Integer::intValue).toArray();
     }
     // Native-prop-only bodies use the mapped skeleton without Mixamo hand or finger names.
-    final var attach = spearDir == null ? null : JsonParser.parseString(Files.readString(spearDir.resolve("attach.json"))).getAsJsonObject();
+    final var attach = spearDir == null ? null : JsonParser.parseString(legend.core.FilesCompat.readString(spearDir.resolve("attach.json"))).getAsJsonObject();
     // Dart's sword only describes its hilt, so imported bodies and the built-in V3 Dart (character 0) measure the grip on their own hands.
     final boolean selfFit = studioRig || charId == 0;
     this.selfFit = selfFit;

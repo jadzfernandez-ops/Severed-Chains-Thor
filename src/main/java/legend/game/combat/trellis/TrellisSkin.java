@@ -32,7 +32,7 @@ public final class TrellisSkin {
   }
   public TrellisSkin(float[] vertices,Path bind,float minY,float maxY,boolean gripEnabled) throws IOException {
     source=vertices.clone();weights=new float[vertices.length/16][];
-    var j=JsonParser.parseString(Files.readString(bind)).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(bind)).getAsJsonObject();
     if(!j.get("master_sha256").getAsString().equals(TrellisBattleModel.MASTER_SHA)) throw new IOException("Wrong skin master");
     scale=j.get("height").getAsFloat()/(maxY-minY);
     for(int i=0;i<17;i++) {

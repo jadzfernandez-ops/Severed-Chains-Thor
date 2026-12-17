@@ -75,7 +75,7 @@ public final class DartFieldSkin {
   public DartFieldSkin(float[] vertices,Path assets) throws IOException {
     source=vertices.clone();count=vertices.length/16;
     this.calibrationFingerprint=legend.game.combat.hd.BattleCalibrationFingerprint.of(assets);
-    var bind=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    var bind=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     if(!SOURCE_SHA.equals(bind.get("source_sha256").getAsString())||bind.get("version").getAsInt()!=2)throw new IOException("Wrong Dart field bind source/version");
     scale=bind.has("scale")?bind.get("scale").getAsFloat():1334.3347449838207f;
     nativeParts=bind.get("native_parts").getAsInt();

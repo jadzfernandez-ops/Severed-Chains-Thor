@@ -29,7 +29,7 @@ public final class DartFieldSwordProp {
   public long queuedFrames;
 
   public DartFieldSwordProp(final Path dir, final String nativeSha) throws Exception {
-    final var m = JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    final var m = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     if(m.get("version").getAsInt() != 1 || !nativeSha.equals(m.get("native_sha256").getAsString()) || !"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString()) || m.get("native_part").getAsInt() != 6) {
       throw new IllegalArgumentException("Sword prop identity mismatch");
     }
@@ -42,7 +42,7 @@ public final class DartFieldSwordProp {
         throw new IllegalArgumentException("Sword prop hash mismatch: " + name);
       }
     }
-    final var attach = JsonParser.parseString(Files.readString(dir.resolve("attach.json"))).getAsJsonObject();
+    final var attach = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("attach.json"))).getAsJsonObject();
     final var centre = attach.getAsJsonArray("centre_native");
     this.centreX = centre.get(0).getAsFloat();
     this.centreY = centre.get(1).getAsFloat();

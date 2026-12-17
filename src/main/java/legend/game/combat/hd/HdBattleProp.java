@@ -168,12 +168,12 @@ final class HdBattleProp {
   }
 
   HdBattleProp(Path dir, String nativeSha, int expectedPart, float scale, UserWeaponReplacement.Verified custom) throws Exception {
-    final var manifest = JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(dir, manifest, Set.of("mesh.trls", "basecolor.png", "attach.json"));
     if(!nativeSha.equals(manifest.get("native_sha256").getAsString())) {
       throw new IOException("Battle prop belongs to a different native model");
     }
-    final var attach = JsonParser.parseString(Files.readString(dir.resolve("attach.json"))).getAsJsonObject();
+    final var attach = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("attach.json"))).getAsJsonObject();
     this.propName = attach.has("prop") ? attach.get("prop").getAsString() : dir.getFileName().toString();
     this.manifestSha = HdBattleFiles.hash(dir.resolve("manifest.json"));
     this.twoPart = attach.has("mode") && "two_part".equals(attach.get("mode").getAsString());

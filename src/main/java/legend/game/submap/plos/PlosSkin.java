@@ -30,7 +30,7 @@ public final class PlosSkin {
   }
   public PlosSkin(float[] vertices,Path assets,boolean wounded) throws IOException {
     source=vertices.clone();count=vertices.length/16;
-    var bind=JsonParser.parseString(Files.readString(assets.resolve(wounded?"wounded/bind.json":"bind.json"))).getAsJsonObject();
+    var bind=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve(wounded?"wounded/bind.json":"bind.json"))).getAsJsonObject();
     if(!SOURCE_SHA.equals(bind.get("source_sha256").getAsString())||bind.get("version").getAsInt()!=2)throw new IOException("Wrong Plos bind source/version");
     nativeParts=bind.get("native_parts").getAsInt();
     if(nativeParts!=(wounded?9:15))throw new IOException("Wrong Plos variant");

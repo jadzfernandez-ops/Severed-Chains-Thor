@@ -27,7 +27,7 @@ public final class RoseBattleModel {
   public static volatile long lastSkinNanos,lastUploadNanos;
   public static String hash(Path path) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));}
   public static TrellisMeshData verifiedData(Path folder) throws Exception {
-    var j=JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     if(j.get("character_id").getAsInt()!=3 || !"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(j.get("baseline_commit").getAsString())
       || !GLB_SHA.equals(j.get("source_glb_sha256").getAsString())
       || !GLB_SHA.equals(hash(Path.of("../../AI_Models/Rose/Source/Rose Smart Mesh.glb")))
@@ -42,7 +42,7 @@ public final class RoseBattleModel {
     var data=verifiedData(folder);skin=new RoseSkin(data.vertices(),folder);
     // Honor the audited diffuse factor while retaining the current unlit
     // texture path; this does not claim PBR lighting equivalence.
-    var manifest=JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    var manifest=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     var diffuse=manifest.getAsJsonArray("diffuse_factor");
     for(int o=0;o<data.vertices().length;o+=16)for(int c=11;c<14;c++)data.vertices()[o+c]=diffuse.get(c-11).getAsFloat();
     Texture createdTexture=null;Mesh createdMesh=null;

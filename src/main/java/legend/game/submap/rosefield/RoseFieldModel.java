@@ -63,7 +63,7 @@ final class RoseFieldModel {
   }
 
   static void verify(Path assets, boolean crouch, boolean model5, boolean model6) throws Exception {
-    var manifest = JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     var payload = new java.util.HashSet<>(PAYLOAD);
     if(crouch) payload.addAll(Set.of("land.bin", "hold.bin", "rise.bin"));
     if(model5) payload.addAll(Set.of("rescue.bin", "turn.bin", "lean.bin", "release.bin"));

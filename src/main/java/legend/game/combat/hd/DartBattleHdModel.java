@@ -44,7 +44,7 @@ final class DartBattleHdModel implements HdBattleBody {
   }
 
   DartBattleHdModel(final Path body, final Path swordDir) throws Exception {
-    final var manifest = JsonParser.parseString(Files.readString(body.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(body, manifest, Set.of("mesh.trls", "native-weights.bin", "bind.json"));
     if(!DartFieldSkin.SOURCE_SHA.equals(manifest.get("source_sha256").getAsString())) {
       throw new IOException("Battle HD body is not the accepted field Dart");
@@ -55,7 +55,7 @@ final class DartBattleHdModel implements HdBattleBody {
         throw new IOException("Battle HD texture hash mismatch");
       }
     }
-    final var bind = JsonParser.parseString(Files.readString(body.resolve("bind.json"))).getAsJsonObject();
+    final var bind = JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("bind.json"))).getAsJsonObject();
     if(bind.get("native_parts").getAsInt() != NATIVE_PARTS || !bind.get("native_sha256").getAsString().equals(manifest.get("native_sha256").getAsString())) {
       throw new IOException("Battle HD bind is not for the 17-part battle Dart");
     }

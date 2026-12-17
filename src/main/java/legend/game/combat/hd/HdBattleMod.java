@@ -234,7 +234,7 @@ public final class HdBattleMod {
 
   /** A source-rig bind (version 3) is drawn by {@link RigBattleHdModel}. An unreadable bind throws, leaving the native model. */
   static boolean isSourceRigBind(final Path body) throws java.io.IOException {
-    final var bind = com.google.gson.JsonParser.parseString(Files.readString(body.resolve("bind.json"))).getAsJsonObject();
+    final var bind = com.google.gson.JsonParser.parseString(legend.core.FilesCompat.readString(body.resolve("bind.json"))).getAsJsonObject();
     return bind.has("version") && bind.get("version").getAsInt() == 3;
   }
 

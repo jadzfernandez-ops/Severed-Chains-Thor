@@ -29,7 +29,7 @@ public final class ShanaBattleModel {
   public static volatile long lastSkinNanos,lastUploadNanos;
   public static String hash(Path path) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));}
   public static TrellisMeshData verifiedData(Path folder) throws Exception {
-    var j=JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     var source=Path.of("../../AI_Models/Shana/Extracted");
     boolean glb=j.has("source_glb_sha256");
     boolean validSource=glb?GLB_SHA.equals(j.get("source_glb_sha256").getAsString())&&GLB_SHA.equals(hash(Path.of("../../AI_Models/Shana/Source/Shana.glb"))):SOURCE_SHA.equals(hash(source.resolve("Shana.fbx")))&&JPEG_SHA.equals(hash(source.resolve("Shana.fbm/Shana_basecolor.jpg")));
@@ -48,7 +48,7 @@ public final class ShanaBattleModel {
     var data=verifiedData(folder);skin=new ShanaSkin(data.vertices(),folder);
     // Honor the audited Phong diffuse factor while retaining the current unlit
     // texture path; this does not claim Phong/PBR lighting equivalence.
-    var manifest=JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    var manifest=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     var diffuse=manifest.getAsJsonArray("diffuse_factor");
     for(int o=0;o<data.vertices().length;o+=16)for(int c=11;c<14;c++)data.vertices()[o+c]=diffuse.get(c-11).getAsFloat();
     Texture createdTexture=null;Mesh createdMesh=null;

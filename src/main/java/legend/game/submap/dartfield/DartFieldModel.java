@@ -34,13 +34,13 @@ public final class DartFieldModel {
  }
  public static TrellisMeshData verifiedData(Path assets,Path master,String expectedNativeSha)throws Exception {
   if(!AX_SHA.equals(expectedNativeSha)&&!NATIVE_SHA.equals(expectedNativeSha)&&!CUT12_SHA.equals(expectedNativeSha)&&!LOW_DETAIL_SHA.equals(expectedNativeSha)&&!DETAILED_SHA.equals(expectedNativeSha)&&!CUT227_SHA.equals(expectedNativeSha)&&!CUT112_SHA.equals(expectedNativeSha)&&!CUT460_SHA.equals(expectedNativeSha))throw new IOException("Unsupported Dart native variant");
-  var manifest=JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+  var manifest=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
   boolean sourceMatches=ReleaseRuntime.enabled()?ReleaseRuntime.matchesLineage(assets,DartFieldSkin.SOURCE_SHA):DartFieldSkin.SOURCE_SHA.equals(hash(master));
   if(!sourceMatches||!DartFieldSkin.SOURCE_SHA.equals(manifest.get("source_sha256").getAsString())||!expectedNativeSha.equals(manifest.get("native_sha256").getAsString())||manifest.get("version").getAsInt()!=1||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(manifest.get("baseline_commit").getAsString()))throw new IOException("Dart field source/baseline/variant mismatch");
   var base=assets.toAbsolutePath().normalize();
   for(var e:manifest.getAsJsonObject("files").entrySet()){var p=base.resolve(e.getKey()).normalize();if(!base.equals(p.getParent())||!hash(p).equals(e.getValue().getAsString()))throw new IOException("Dart field derivative hash mismatch");}
   for(var v:manifest.getAsJsonArray("textures")){var item=v.getAsJsonObject();var p=base.resolve(item.get("file").getAsString()).normalize();if(!base.equals(p.getParent())||!hash(p).equals(item.get("sha256").getAsString()))throw new IOException("Dart field texture mismatch");}
-  var bind=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+  var bind=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
   if(!expectedNativeSha.equals(bind.get("native_sha256").getAsString()))throw new IOException("Dart bind/native variant mismatch");
   var data=TrellisMeshData.read(assets.resolve("mesh.trls"));if(data.vertices().length!=22106*16||data.indices().length!=17485*3)throw new IOException("Dart field density mismatch");return data;
  }

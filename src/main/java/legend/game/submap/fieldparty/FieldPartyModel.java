@@ -103,13 +103,13 @@ public final class FieldPartyModel {
   public static final Spec[] ALL={SHANA,LAVITZ,HASCHEL,KONGOL,MIRANDA,MIRANDA174,MIRANDA180_371,MIRANDA180_375,MIRANDA848,MIRANDA423W,KONGOL107,KONGOL96,MERU,MERU190,MERU197,ROSE,LAVITZ112,SHANA114,ROSE118,SHANA121,ROSE121,ROSE121W,LAVITZ656,LLOYD_CLOAKED,HASCHEL452,HASCHEL95,HASCHEL923,HASCHEL809,SHANA30W,MERU641,MERU968,MERU809,MERU686,ALBERTPRISON,ALBERTPRISON3,ROSE121W2,ALBERT689,ALBERT869,ALBERT329,ALBERT1136,ALBERT536,ALBERT38,ROSE268,LAVITZ15W};
   public static String hash(Path p)throws Exception{return legend.game.submap.dartfield.DartFieldModel.hash(p);}
   public static TrellisMeshData verifiedData(Path assets,Path source,Spec spec)throws Exception {
-    var m=JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    var m=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     boolean sourceMatches=ReleaseRuntime.enabled()?ReleaseRuntime.matchesLineage(assets,spec.sourceSha):spec.sourceSha.equals(hash(source));
     if(!sourceMatches||!spec.sourceSha.equals(m.get("source_sha256").getAsString())||!spec.nativeSha.equals(m.get("native_sha256").getAsString())||!spec.name.equals(m.get("character").getAsString())||m.get("version").getAsInt()!=1||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString()))throw new IllegalArgumentException("Party source/identity/baseline mismatch");
     var expected=Set.of("bind.json","mesh.trls","native-weights.bin","basecolor.png");var files=m.getAsJsonObject("files");
     if(!files.keySet().equals(expected))throw new IllegalArgumentException("Party manifest file contract");
     for(var name:expected)if(!hash(assets.resolve(name)).equals(files.get(name).getAsString()))throw new IllegalArgumentException("Party asset hash mismatch: "+name);
-    var bind=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    var bind=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     if(!spec.nativeSha.equals(bind.get("native_sha256").getAsString()))throw new IllegalArgumentException("Party bind/native mismatch");
     var data=TrellisMeshData.read(assets.resolve("mesh.trls"));
     if(data.vertices().length!=spec.vertices*16||data.indices().length!=spec.triangles*3)throw new IllegalArgumentException("Party density mismatch");
@@ -117,7 +117,7 @@ public final class FieldPartyModel {
   }
   private final Mesh mesh;private final MeshObj object;private final Texture texture;private final FieldPartySkin skin;private final FieldPartyRigSkin rig;private final MV root=new MV();
   public FieldPartyModel(Path assets,Path source,Spec spec)throws Exception {
-    var data=verifiedData(assets,source,spec);int version=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject().get("version").getAsInt();
+    var data=verifiedData(assets,source,spec);int version=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject().get("version").getAsInt();
     if(version!=2&&version!=3)throw new IllegalArgumentException("Unsupported party pose version");
     skin=version==2?new FieldPartySkin(data.vertices(),assets,spec.sourceSha):null;rig=version==3?new FieldPartyRigSkin(data.vertices(),assets,spec.sourceSha):null;
     Texture loaded=null;Mesh made=null;
@@ -135,7 +135,7 @@ public final class FieldPartyModel {
   /** Loads hash-checked step-turn palettes (tools/fieldintake/turn_clips/prepare_turn_runtime.py); requires the RigV3 pose path. */
   public void loadTurns(Path dir,Path assets,Spec spec)throws Exception {
     if(rig==null)throw new IllegalArgumentException("Turn clips need the RigV3 pose");
-    var m=JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    var m=JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     if(m.get("version").getAsInt()!=1||!spec.name.equals(m.get("character").getAsString())||!spec.sourceSha.equals(m.get("source_sha256").getAsString())||!hash(assets.resolve("bind.json")).equals(m.get("bind_sha256").getAsString())||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString())||m.get("joints").getAsInt()!=rig.joints())throw new IllegalArgumentException("Turn payload identity mismatch");
     var files=m.getAsJsonObject("files");if(files.size()!=10)throw new IllegalArgumentException("Turn payload file contract");
     int samples=m.get("samples").getAsInt();var loaded=new java.util.HashMap<String,float[]>();
@@ -153,7 +153,7 @@ public final class FieldPartyModel {
   /** Loads the hash-checked clasped-hands idle palettes (tools/fieldintake/haschel_clasped/prepare_clasped_runtime.py); requires the RigV3 pose path. */
   public void loadClasped(Path dir,Path assets,Spec spec)throws Exception {
     if(rig==null)throw new IllegalArgumentException("Clasped idle needs the RigV3 pose");
-    var m=JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    var m=JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     if(m.get("version").getAsInt()!=1||!("clasped-idle".equals(m.get("kind").getAsString())||"authored-idle".equals(m.get("kind").getAsString()))||!spec.name.equals(m.get("character").getAsString())||!spec.sourceSha.equals(m.get("source_sha256").getAsString())||!hash(assets.resolve("bind.json")).equals(m.get("bind_sha256").getAsString())||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString())||m.get("joints").getAsInt()!=rig.joints())throw new IllegalArgumentException("Clasped idle identity mismatch");
     var files=m.getAsJsonObject("files");if(files.size()!=1||!files.has("idle.bin"))throw new IllegalArgumentException("Clasped idle file contract");
     if(spec==LLOYD_CLOAKED){
@@ -218,7 +218,7 @@ public final class FieldPartyModel {
   /** Loads the hash-checked looping walk/run palettes (tools/fieldintake/prepare_authored_loco.py); requires the RigV3 pose path. */
   public void loadLoco(Path dir,Path assets,Spec spec)throws Exception {
     if(rig==null)throw new IllegalArgumentException("Locomotion clips need the RigV3 pose");
-    var m=JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    var m=JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     if(m.get("version").getAsInt()!=1||!"authored-loco".equals(m.get("kind").getAsString())||!spec.name.equals(m.get("character").getAsString())||!spec.sourceSha.equals(m.get("source_sha256").getAsString())||!hash(assets.resolve("bind.json")).equals(m.get("bind_sha256").getAsString())||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString())||m.get("joints").getAsInt()!=rig.joints())throw new IllegalArgumentException("Locomotion payload identity mismatch");
     var files=m.getAsJsonObject("files");
     var clips=m.getAsJsonObject("clips");
@@ -239,7 +239,7 @@ public final class FieldPartyModel {
     loco.putAll(p);locoSamples.putAll(n);locoStride.putAll(st);locoBlend=new float[rig.joints()*21];
   }
   private static void requireLloydDerivative(com.google.gson.JsonObject clipManifest,Path assets)throws java.io.IOException {
-    var rigManifest=JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    var rigManifest=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     if(!clipManifest.has("derivative_sha256")||!clipManifest.get("derivative_sha256").equals(rigManifest.get("derivative_sha256"))){
       throw new IllegalArgumentException("Lloyd cloth rig and motion derivative differ");
     }

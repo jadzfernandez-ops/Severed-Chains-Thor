@@ -21,7 +21,7 @@ public final class FeyrbrandSkin {
   private final Vector3f offset;
   public FeyrbrandSkin(float[] vertices,Path assets)throws IOException {
     source=vertices.clone();int count=vertices.length/16;
-    var j=JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    var j=JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     if(j.get("version").getAsInt()!=1||!SOURCE_SHA.equals(j.get("source_sha256").getAsString())||!NATIVE_SHA.equals(j.get("native_sha256").getAsString())||j.get("native_parts").getAsInt()!=53)throw new IOException("Wrong Feyrbrand bind identity");
     float scale=j.get("source_scale").getAsFloat();if(!Float.isFinite(scale)||scale<=0)throw new IOException("Invalid source scale");
     var axis=j.getAsJsonArray("source_axis_diagonal");if(axis.size()!=3||axis.get(0).getAsInt()!=1||axis.get(1).getAsInt()!=-1||axis.get(2).getAsInt()!=-1)throw new IOException("Wrong source axes");

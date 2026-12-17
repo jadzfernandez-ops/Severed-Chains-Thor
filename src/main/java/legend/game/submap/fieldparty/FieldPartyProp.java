@@ -40,12 +40,12 @@ public final class FieldPartyProp {
 
   public FieldPartyProp(Path dir,FieldPartyModel.Spec spec,FieldPartyModel body)throws Exception {
     this.manifestSha=FieldPartyModel.hash(dir.resolve("manifest.json"));
-    var m=JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    var m=JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     if(m.get("version").getAsInt()!=1||!spec.nativeSha().equals(m.get("native_sha256").getAsString())||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(m.get("baseline_commit").getAsString()))throw new IllegalArgumentException("Prop identity mismatch");
     var files=m.getAsJsonObject("files");if(!files.keySet().equals(Set.of("mesh.trls","basecolor.png","attach.json")))throw new IllegalArgumentException("Prop file contract");
     for(var name:files.keySet())if(!FieldPartyModel.hash(dir.resolve(name)).equals(files.get(name).getAsString()))throw new IllegalArgumentException("Prop hash mismatch: "+name);
     nativePart=m.get("native_part").getAsInt();specName=spec.name();nativeShaName=spec.nativeSha();correctable=java.util.Arrays.asList(System.getProperty("fieldparty.correctSpecs","").split(",")).contains(spec.name());
-    var attach=JsonParser.parseString(Files.readString(dir.resolve("attach.json"))).getAsJsonObject();
+    var attach=JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("attach.json"))).getAsJsonObject();
     if(attach.has("mode")&&"joint".equals(attach.get("mode").getAsString())){joint=body.jointIndex(attach.get("joint").getAsString());if(joint<0)throw new IllegalArgumentException("Prop joint not in the rig");}
     if(attach.has("hand_part")){handPart=attach.get("hand_part").getAsInt();handJoint=body.jointIndex(attach.get("hand_joint").getAsString());if(handJoint<0)throw new IllegalArgumentException("Prop hand joint not in the rig");
       var l=attach.getAsJsonArray("hand_part_centroid_local");handLocal.set(l.get(0).getAsFloat(),l.get(1).getAsFloat(),l.get(2).getAsFloat());

@@ -61,14 +61,14 @@ final class BuiltInPartyField {
   /** Verifies the payload and builds the source rig for {@code form}. No renderer resources are created. */
   static DartV3Field.Loaded load(final Path assets, final FieldFamilyCatalog.Family family, final FieldFamilyCatalog.Form form) throws IOException {
     final String source = sourceSha(family.charId());
-    final JsonObject manifest = JsonParser.parseString(Files.readString(assets.resolve("manifest.json"))).getAsJsonObject();
+    final JsonObject manifest = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("manifest.json"))).getAsJsonObject();
     for(final String file : new String[] {"mesh.trls", "basecolor.png", "native-weights.bin", "bind.json"}) {
       final var recorded = manifest.getAsJsonObject("files").get(file);
       if(recorded == null || !recorded.getAsString().equals(hash(assets.resolve(file)))) {
         throw new IOException("Built-in " + family.id() + " asset hash mismatch: " + file);
       }
     }
-    final JsonObject bind = JsonParser.parseString(Files.readString(assets.resolve("bind.json"))).getAsJsonObject();
+    final JsonObject bind = JsonParser.parseString(legend.core.FilesCompat.readString(assets.resolve("bind.json"))).getAsJsonObject();
     final String standing = family.reference().modelSha256();
     if(source == null || !source.equals(manifest.get("source_sha256").getAsString())
       || !standing.equals(manifest.get("native_sha256").getAsString())

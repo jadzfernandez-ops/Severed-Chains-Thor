@@ -37,7 +37,7 @@ public final class TrellisBattleModel {
   public static volatile Pose lastPose;
 
   public TrellisBattleModel(final Path folder) throws Exception {
-    final var manifest = JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     if(!MASTER_SHA.equals(manifest.get("master_sha256").getAsString())
       || !"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(manifest.get("baseline_commit").getAsString())) {
       throw new IOException("Unapproved master or incompatible baseline");

@@ -179,7 +179,7 @@ public final class FruegelMod {
     var body = new FieldPartyModel(root, Path.of(System.getProperty("fruegel.source", "")), target.spec);
     try {
       if(!target.armed()) return new Owner(target, model, actor, body, null);
-      var clip = JsonParser.parseString(Files.readString(root.resolve("bind.json"))).getAsJsonObject();
+      var clip = JsonParser.parseString(legend.core.FilesCompat.readString(root.resolve("bind.json"))).getAsJsonObject();
       for(var item : clip.getAsJsonArray("static_grip")) {
         var joint = item.getAsJsonObject();
         var axis = joint.getAsJsonArray("axis");
@@ -189,7 +189,7 @@ public final class FruegelMod {
       }
       body.setPoseActive(true);
       var clubAssets = root.resolve("club");
-      var manifest = JsonParser.parseString(Files.readString(clubAssets.resolve("manifest.json"))).getAsJsonObject();
+      var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(clubAssets.resolve("manifest.json"))).getAsJsonObject();
       if(!CLUB_SHA.equals(manifest.get("source_sha256").getAsString())) throw new IllegalArgumentException("Wrong club source");
       return new Owner(target, model, actor, body, new FieldPartyProp(clubAssets, target.spec, body));
     } catch(Exception error) {

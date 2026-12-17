@@ -79,7 +79,7 @@ public abstract class Texture {
       builder.dataType(TextureDataType.UBYTE);
       builder.minFilter(true);
       builder.magFilter(true);
-      builder.png(ByteBuffer.allocateDirect(png.length).put(png).flip());
+      builder.png((ByteBuffer)ByteBuffer.allocateDirect(png.length).put(png).flip()); // cast: android.jar's flip() returns Buffer
     });
   }
 

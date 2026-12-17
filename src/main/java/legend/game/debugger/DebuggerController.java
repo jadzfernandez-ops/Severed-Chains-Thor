@@ -445,7 +445,7 @@ public class DebuggerController {
       final Path basePath = Path.of("dis");
       final Path newPath = basePath.resolve(Loader.resolve("SECT").relativize(scriptPath));
       Files.createDirectories(newPath.getParent());
-      Files.writeString(Path.of(newPath + ".txt"), translated, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+      legend.core.FilesCompat.writeString(Path.of(newPath + ".txt"), translated, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
     } catch(final Throwable t) {
       LOGGER.error("Failed to decompile %s", scriptPath);
     }

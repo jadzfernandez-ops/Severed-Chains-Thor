@@ -62,7 +62,7 @@ final class UrobolusBattleHdModel implements HdBattleBody {
   /** {@code field}: drive the same payload from the 22-part field model and draw through the field TMD path. */
   UrobolusBattleHdModel(final Path dir, final boolean field) throws Exception {
     this.field = field;
-    final var manifest = JsonParser.parseString(Files.readString(dir.resolve("manifest.json"))).getAsJsonObject();
+    final var manifest = JsonParser.parseString(legend.core.FilesCompat.readString(dir.resolve("manifest.json"))).getAsJsonObject();
     HdBattleFiles.verify(dir, manifest, Set.of("mesh.trls", "basecolor.png", "weights.bin", "rig.json"));
     if(!SOURCE_SHA.equals(manifest.get("source_sha256").getAsString()) || !NATIVE_SHA.equals(manifest.get("native_sha256").getAsString())) {
       throw new IOException("Battle HD body is not the accepted Kindergarten Urobolus for the retail model");

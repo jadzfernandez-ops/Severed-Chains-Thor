@@ -25,7 +25,7 @@ public final class PlosFieldModel {
   public long queuedFrames,lastSkinNanos,lastUploadNanos;
   public static String hash(Path p) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(p)));}
   public static TrellisMeshData verifiedData(Path folder,Path master,boolean wounded) throws Exception {
-    var manifest=JsonParser.parseString(Files.readString(folder.resolve("manifest.json"))).getAsJsonObject();
+    var manifest=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("manifest.json"))).getAsJsonObject();
     if(!PlosSkin.SOURCE_SHA.equals(hash(master))||!PlosSkin.SOURCE_SHA.equals(manifest.get("source_sha256").getAsString())
       ||!"affcef0cba71819515fdf05521c1fedb1d7a92f0".equals(manifest.get("baseline_commit").getAsString())||manifest.get("version").getAsInt()!=2)throw new IOException("Wrong approved source/baseline/version");
     for(var entry:manifest.getAsJsonObject("files").entrySet()) {
@@ -37,7 +37,7 @@ public final class PlosFieldModel {
       if(!item.get("sha256").getAsString().equals(hash(folder.resolve(item.get("file").getAsString()))))throw new IOException("Plos texture mismatch");
     }
     if(wounded) {
-      var upper=JsonParser.parseString(Files.readString(folder.resolve("wounded/manifest.json"))).getAsJsonObject();
+      var upper=JsonParser.parseString(legend.core.FilesCompat.readString(folder.resolve("wounded/manifest.json"))).getAsJsonObject();
       if(!PlosSkin.SOURCE_SHA.equals(upper.get("source_sha256").getAsString())||!"..".equals(upper.get("geometry_weights_texture_folder").getAsString())
         ||!hash(folder.resolve("manifest.json")).equals(upper.get("full_body_manifest_sha256").getAsString())
         ||!hash(folder.resolve("wounded/bind.json")).equals(upper.get("bind_sha256").getAsString()))throw new IOException("Wounded descriptor mismatch");
