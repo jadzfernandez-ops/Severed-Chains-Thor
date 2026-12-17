@@ -140,6 +140,9 @@ public final class Scus94491BpeSegment {
     endFrame();
 
     GPU.startFrame();
+    if(legend.game.devbridge.NativeActorDiscovery.enabled()) {
+      legend.game.devbridge.NativeActorDiscovery.beginFrame();
+    }
 
     if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.advancesTime()) {
       gameState_800babc8.timestamp_a0 += vsyncMode_8007a3b8;
@@ -164,7 +167,11 @@ public final class Scus94491BpeSegment {
     // TODO temporary until everything is moved over to controls and no longer uses the LOD system
     uploadRenderables();
 
-    final boolean scriptsTicked = SCRIPTS.tick();
+    final boolean bridgeStep = legend.game.devbridge.DevBridge.ON && legend.game.devbridge.GameControl.beforeScripts(legend.game.devbridge.BridgeState.now());
+    final boolean scriptsTicked = SCRIPTS.tick(bridgeStep);
+    if(legend.game.devbridge.DevBridge.ON) {
+      legend.game.devbridge.GameControl.afterScripts();
+    }
 
     if(currentEngineState_8004dd04 != null) {
       currentEngineState_8004dd04.postScriptTick(scriptsTicked);
@@ -181,6 +188,9 @@ public final class Scus94491BpeSegment {
     renderTextboxes();
 
     FUN_80020ed8();
+    if(legend.game.devbridge.NativeActorDiscovery.enabled()) {
+      legend.game.devbridge.NativeActorDiscovery.finishFrame(currentEngineState_8004dd04);
+    }
     tickCount_800bb0fc++;
 
     GPU.endFrame();

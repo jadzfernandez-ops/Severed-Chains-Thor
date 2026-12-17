@@ -2,6 +2,7 @@ package legend.core.renderer;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.lang.ref.Reference;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -72,9 +73,13 @@ public class TextureBuilder {
   }
 
   public void png(final ByteBuffer imageBuffer) {
-    final TexturePngDecoder.DecodedTexture decoded = decodePng(imageBuffer);
-    this.data(decoded.data(), decoded.width(), decoded.height());
-    this.cleanup.add(decoded::close);
+    try {
+      final TexturePngDecoder.DecodedTexture decoded = decodePng(imageBuffer);
+      this.data(decoded.data(), decoded.width(), decoded.height());
+      this.cleanup.add(decoded::close);
+    } finally {
+      Reference.reachabilityFence(imageBuffer);
+    }
   }
 
   public void size(final int w, final int h) {

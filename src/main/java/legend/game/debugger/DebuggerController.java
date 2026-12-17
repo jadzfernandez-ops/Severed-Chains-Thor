@@ -218,6 +218,11 @@ public class DebuggerController {
   }
 
   @FXML
+  private void showPoseEditor(final ActionEvent event) {
+    PoseEditor.show();
+  }
+
+  @FXML
   private void showGameStateViewer(final ActionEvent event) throws Exception {
     new GameStateViewer().start(new Stage());
   }

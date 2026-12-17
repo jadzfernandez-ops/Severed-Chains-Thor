@@ -67,6 +67,7 @@ public final class Models {
   @Method(0x80020718L)
   public static void loadModelAndAnimation(final Model124 model, final CContainer cContainer, final TmdAnimationFile tmdAnimFile) {
     LOGGER.info("Loading scripted TMD %s (animation %s)", cContainer, tmdAnimFile);
+    model.nativeModelSha256 = cContainer.nativeSha256;
 
     final float x = model.coord2_14.coord.transfer.x;
     final float y = model.coord2_14.coord.transfer.y;

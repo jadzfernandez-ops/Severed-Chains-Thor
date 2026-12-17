@@ -261,6 +261,18 @@ public class SMap extends EngineState<SMap> {
 
   private int currentSubmapScene_800caaf8;
 
+  /** Spawn scene of the loaded submap, retained while the actor crosses collision primitives. */
+  public int currentSubmapScene() {
+    return this.currentSubmapScene_800caaf8;
+  }
+
+  public boolean nativeActorSceneActive() {
+    return switch(this.smapLoadingStage_800cb430) {
+      case WAIT_FOR_FADE_IN, RENDER_SUBMAP_12, LOAD_MENU_13, RENDER_MENU_14, UNLOAD_MENU_15 -> true;
+      default -> false;
+    };
+  }
+
   private NewRootStruct newrootPtr_800cab04;
   private final Object newrootLock = new Object();
 
@@ -1332,6 +1344,9 @@ public class SMap extends EngineState<SMap> {
 
         if(texture != null) {
           queue.texture(texture);
+        }
+        if(legend.game.devbridge.NativeActorDiscovery.enabled()) {
+          legend.game.devbridge.NativeActorDiscovery.submitNative(model);
         }
       }
     }
@@ -2899,6 +2914,7 @@ public class SMap extends EngineState<SMap> {
     }
 
     final int count = cContainer.tmdPtr_00.tmd.header.nobj;
+    model.nativeModelSha256 = cContainer.nativeSha256;
     model.modelParts_00 = new ModelPart10[count];
 
     Arrays.setAll(model.modelParts_00, i -> new ModelPart10());

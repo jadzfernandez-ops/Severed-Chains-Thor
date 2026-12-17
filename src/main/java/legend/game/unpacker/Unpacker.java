@@ -145,14 +145,29 @@ public final class Unpacker {
   }
 
   public static void unpack() throws UnpackerException {
+    unpack(null);
+  }
+
+  /** Setup opens four user-selected images read-only and runs the existing transformations. */
+  public static void unpackFromDiscs(final Path[] selectedDiscs) throws UnpackerException {
+    if(selectedDiscs.length != DISK_IDS.length) {
+      throw new UnpackerException("Select all four NTSC-U retail discs");
+    }
+    unpack(selectedDiscs.clone());
+  }
+
+  private static void unpack(final Path[] selectedDiscs) throws UnpackerException {
     // Android configures GamePaths after application startup. Rebind these
     // static output paths here so extraction always follows the active root.
     ROOT = GamePaths.files();
     REPLACEMENTS = GamePaths.patches().resolve("replacements");
 
+    final IsoReader[] readers = new IsoReader[4];
     try {
       Files.createDirectories(ROOT);
-      Files.createDirectories(GamePaths.isos());
+      if(selectedDiscs == null) {
+        Files.createDirectories(GamePaths.isos());
+      }
 
       if(getUnpackVersion() != VERSION) {
         final long start = System.nanoTime();
@@ -166,11 +181,14 @@ public final class Unpacker {
       statusListener.accept(I18n.translate("unpacker.loading_disks"));
 
       // Wait for disks
-      final IsoReader[] readers = new IsoReader[4];
       final String[] errors = new String[4];
 
       while(true) {
-        getIsoReaders(readers, errors);
+        if(selectedDiscs == null) {
+          getIsoReaders(readers, errors);
+        } else {
+          getSelectedIsoReaders(readers, errors, selectedDiscs);
+        }
 
         int diskCount = 0;
         for(int i = 0; i < readers.length; i++) {
@@ -342,6 +360,17 @@ public final class Unpacker {
       throw new UnpackerException(e);
     } finally {
       FileBackedFileData.closeAll();
+      if(selectedDiscs != null) {
+        for(final IsoReader reader : readers) {
+          if(reader != null) {
+            try {
+              reader.close();
+            } catch(final IOException e) {
+              LOGGER.warn("Could not close a setup disc reader", e);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -409,6 +438,21 @@ public final class Unpacker {
             throw new UnpackerException("Failed to delete old unpacked files", e);
           }
         });
+    }
+  }
+
+  private static void getSelectedIsoReaders(final IsoReader[] readers, final String[] errors, final Path[] discs) throws IOException {
+    for(final Path disc : discs) {
+      final Tuple<IsoReader, Integer> selected = getIsoReader(disc, errors);
+      if(selected == null) {
+        throw new UnpackerException("Expected a raw NTSC-U retail disc image: " + disc);
+      }
+      if(readers[selected.b()] != null) {
+        selected.a().close();
+        throw new UnpackerException("A retail disc was selected more than once: " + disc);
+      }
+      readers[selected.b()] = selected.a();
+      LOGGER.info("Found disk %d: %s", selected.b() + 1, disc);
     }
   }
 
