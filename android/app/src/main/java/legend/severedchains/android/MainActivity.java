@@ -57,10 +57,11 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         storage = new AndroidStoragePaths(this);
+        // Before anything that loads engine classes: their static loggers start log4j, whose debug.log path uses this
+        System.setProperty("severed.chains.root", storage.root().getAbsolutePath());
         legend.game.submap.RetailSubmap.hdPictures = new HdBackgrounds(storage.root());
         legend.core.gpu.HdVram.pictures = new HdTextures(storage.root());
         storage.ensureLayout();
-        System.setProperty("severed.chains.root", storage.root().getAbsolutePath());
         GamePaths.configure(storage.root().toPath());
         try {
             BundledRuntimeAssets.install(this, GamePaths.root());
