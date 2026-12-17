@@ -16,7 +16,8 @@ import java.util.Set;
 /**
  * Upstream Severed Chains is written for desktop Java 25. ART on Android 13 (AYN Thor) lacks a number of Java 21+ library
  * methods that D8 doesn't backport. Instead of editing upstream call sites, calls are redirected at build time to static
- * helpers in {@code legend.android.compat.J21}, and {@code java.lang.StackWalker} is replaced by a stack-trace based copy.
+ * helpers in {@code legend.android.compat.J21}, {@code java.lang.StackWalker} is replaced by a stack-trace based copy and
+ * {@code java.util.HexFormat} (Android 14+) by a small copy of the parts in use.
  */
 public abstract class Java21CompatFactory implements AsmClassVisitorFactory<InstrumentationParameters.None> {
   static final String J21 = "legend/android/compat/J21";
@@ -24,7 +25,8 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
   private static final Map<String, String> REMAP = Map.of(
     "java/lang/StackWalker", "legend/android/compat/StackWalker",
     "java/lang/StackWalker$Option", "legend/android/compat/StackWalker$Option",
-    "java/lang/StackWalker$StackFrame", "legend/android/compat/StackWalker$StackFrame"
+    "java/lang/StackWalker$StackFrame", "legend/android/compat/StackWalker$StackFrame",
+    "java/util/HexFormat", "legend/android/compat/HexFormat"
   );
 
   /** Collections that already had these methods before Java 21 (Deque API) */

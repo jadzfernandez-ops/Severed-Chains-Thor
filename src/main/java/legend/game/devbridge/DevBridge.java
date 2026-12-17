@@ -78,7 +78,7 @@ public final class DevBridge {
       j.addProperty("token", token);
       j.addProperty("session_id", sessionId);
       j.addProperty("engine_id", engineId);
-      j.addProperty("pid", ProcessHandle.current().pid());
+      j.addProperty("pid", legend.core.ProcessIds.current());
       j.addProperty("started_ms", System.currentTimeMillis());
       // Lets Studio find a companion installed somewhere other than its default folder.
       final Path state = ReleaseRuntime.stateFolder();
@@ -128,7 +128,7 @@ public final class DevBridge {
         for(final Path p : list) {
           try {
             final long pid = com.google.gson.JsonParser.parseString(Files.readString(p)).getAsJsonObject().get("pid").getAsLong();
-            if(ProcessHandle.of(pid).isEmpty()) {
+            if(!legend.core.ProcessIds.exists(pid)) {
               Files.deleteIfExists(p);
             }
           } catch(final Exception ignored) {
@@ -136,7 +136,7 @@ public final class DevBridge {
           }
         }
       }
-      final Path file = dir.resolve("session-" + ProcessHandle.current().pid() + "-" + sessionId.substring(0, 8) + ".json");
+      final Path file = dir.resolve("session-" + legend.core.ProcessIds.current() + "-" + sessionId.substring(0, 8) + ".json");
       writeSession(file, j);
       registryFile = file;
     } catch(final Exception e) {

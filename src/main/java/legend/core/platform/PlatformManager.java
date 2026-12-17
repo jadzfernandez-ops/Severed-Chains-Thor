@@ -175,6 +175,9 @@ public abstract class PlatformManager {
   /** Whether upscaled field backgrounds can be loaded (Android: a pack in files/hd-backgrounds) */
   public boolean hasHdBackgrounds() { return false; }
 
+  /** Whether the HD party models of the LOD HD Player can be loaded (Android: a pack in hd-characters, started by GameEngine.bootMods) */
+  public boolean hasHdCharacters() { return false; }
+
   /** Called when the anti-aliasing setting changes */
   public void antiAliasingChanged() { }
 

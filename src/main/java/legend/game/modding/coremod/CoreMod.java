@@ -67,6 +67,7 @@ import legend.game.modding.coremod.config.AntiAliasingConfig;
 import legend.game.modding.coremod.config.SceneLookConfig;
 import legend.game.modding.coremod.config.BatterySaverConfig;
 import legend.game.modding.coremod.config.HdBackgroundsConfig;
+import legend.game.modding.coremod.config.HdCharactersConfig;
 import legend.game.modding.coremod.config.SecondScreenConfig;
 import legend.game.modding.coremod.config.MapMarkersConfig;
 import legend.game.modding.coremod.config.AdditionTimelineConfig;
@@ -133,6 +134,7 @@ public class CoreMod {
   public static final RegistryDelegate<SceneLookConfig> SCENE_LOOK_CONFIG = CONFIG_REGISTRAR.register("scene_look", SceneLookConfig::new);
   public static final RegistryDelegate<AntiAliasingConfig> ANTI_ALIASING_CONFIG = CONFIG_REGISTRAR.register("anti_aliasing", AntiAliasingConfig::new);
   public static final RegistryDelegate<HdBackgroundsConfig> HD_BACKGROUNDS_CONFIG = CONFIG_REGISTRAR.register("hd_backgrounds", HdBackgroundsConfig::new);
+  public static final RegistryDelegate<HdCharactersConfig> HD_CHARACTERS_CONFIG = CONFIG_REGISTRAR.register("hd_characters", HdCharactersConfig::new);
   public static final RegistryDelegate<BatterySaverConfig> BATTERY_SAVER_CONFIG = CONFIG_REGISTRAR.register("battery_saver", BatterySaverConfig::new);
   public static final RegistryDelegate<SecondScreenConfig> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", SecondScreenConfig::new);
   public static final RegistryDelegate<MapMarkersConfig> MAP_MARKERS_CONFIG = CONFIG_REGISTRAR.register("map_markers", MapMarkersConfig::new);

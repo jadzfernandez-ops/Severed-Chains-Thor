@@ -281,6 +281,9 @@ lod_core.config.anti_aliasing.MSAA_2X=2x
 lod_core.config.anti_aliasing.MSAA_4X=4x
 lod_core.config.hd_backgrounds.label=HD Scenery
 lod_core.config.hd_backgrounds.help=Uses the sharper copies made from your discs of the town and dungeon\nbackgrounds, battle arenas and world map ground, where one exists.
+lod_core.config.hd_characters.label=HD Characters
+lod_core.config.hd_characters.help=Shows the party in the HD models of the LOD HD Player pack, where one exists.
+Takes effect the next time you load a save.
 lod_core.config.battery_saver.label=Battery Saver
 lod_core.config.battery_saver.help=Draws the game at 720p without anti-aliasing or Scene Look\nso the battery lasts longer. Resolution, Anti-Aliasing and Scene Look\nare kept for when you turn it off.
 lod_core.config.resolution.label=Resolution

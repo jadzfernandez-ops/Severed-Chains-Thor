@@ -368,6 +368,57 @@ public final class GameEngine {
     }
   }
 
+  /**
+   * The LOD HD Player's HD party models. On Android they are part of the engine rather than campaign mods (the mods screen
+   * and saved campaigns don't list them): each mod boot turns the pack on or off by the HD Characters option and starts the
+   * mods, which do nothing without the pack's settings. On desktop they stay ordinary mods.
+   */
+  private static final java.util.List<java.util.function.Supplier<Object>> HD_CHARACTER_MODS = java.util.List.of(
+    legend.game.combat.hd.HdBattleMod::new,
+    legend.game.combat.meru.MeruMod::new,
+    legend.game.combat.rose.RoseMod::new,
+    legend.game.combat.shana.ShanaMod::new,
+    legend.game.combat.trellis.TrellisDartMod::new,
+    legend.game.submap.albertfield.AlbertFieldMod::new,
+    legend.game.submap.albertfield.AlbertTraceMod::new,
+    legend.game.submap.dartfield.DartFieldMod::new,
+    legend.game.submap.feyrbrand.FeyrbrandFieldMod::new,
+    legend.game.submap.fieldparty.FieldPartyMod::new,
+    legend.game.submap.fieldparty.FruegelMod::new,
+    legend.game.submap.plos.PlosFieldMod::new,
+    legend.game.submap.rosefield.RoseFieldMod::new,
+    legend.game.submap.urobolus.UrobolusFieldMod::new
+  );
+
+  private static void bootHdCharacters() {
+    final Path pack = GamePaths.root().resolve("hd-characters");
+    final boolean wanted = !Boolean.FALSE.equals(CONFIG.getConfig(CoreMod.HD_CHARACTERS_CONFIG.get())) && java.nio.file.Files.isRegularFile(pack.resolve("catalog.json"));
+
+    try {
+      if(wanted) {
+        final long start = System.nanoTime();
+        legend.game.release.ReleaseRuntime.activateEmbedded(pack, GamePaths.files());
+        LOGGER.info("HD characters on (%s, %d ms)", pack, (System.nanoTime() - start) / 1_000_000);
+      } else {
+        legend.game.release.ReleaseRuntime.deactivateEmbedded();
+        LOGGER.info("HD characters off (%s)", java.nio.file.Files.isDirectory(pack) ? "option" : "no pack");
+        return;
+      }
+    } catch(final IOException | RuntimeException e) {
+      legend.game.release.ReleaseRuntime.deactivateEmbedded();
+      LOGGER.error("HD characters unavailable; using the original models", e);
+      return;
+    }
+
+    for(final java.util.function.Supplier<Object> mod : HD_CHARACTER_MODS) {
+      try {
+        mod.get();
+      } catch(final RuntimeException | LinkageError e) {
+        LOGGER.error("HD characters: a model mod failed to start", e);
+      }
+    }
+  }
+
   /** Returns missing mod IDs, if any */
   public static Set<String> bootMods(final Set<String> modIds) {
     LOGGER.info("Booting mods...");
@@ -401,6 +452,10 @@ public final class GameEngine {
 
     // We need to boot the goods registry for save cards on the title screen
     REGISTRY_ACCESS.initialize(REGISTRIES.goods);
+
+    if(PLATFORM.hasHdCharacters()) {
+      bootHdCharacters();
+    }
 
     MOD_ACCESS.loadingComplete();
 

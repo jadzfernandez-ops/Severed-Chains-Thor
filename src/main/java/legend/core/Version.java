@@ -19,16 +19,16 @@ public final class Version {
   public static final ZonedDateTime TIMESTAMP = null;
 
   public static String runtimeName() {
-    return ReleaseRuntime.enabled() ? ReleaseRuntime.LABEL : "Severed Chains";
+    return ReleaseRuntime.readOnlyAssets() ? ReleaseRuntime.LABEL : "Severed Chains";
   }
 
   public static boolean upstreamUpdatesAllowed() {
-    return !ReleaseRuntime.enabled();
+    return !ReleaseRuntime.readOnlyAssets();
   }
 
   public static String runtimeCommit() {
     final String packaged = Version.class.getPackage().getImplementationVersion();
-    return ReleaseRuntime.enabled() && packaged != null ? packaged : HASH;
+    return ReleaseRuntime.readOnlyAssets() && packaged != null ? packaged : HASH;
   }
 
   public static boolean isMac() {

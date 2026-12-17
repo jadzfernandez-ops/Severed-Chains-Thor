@@ -88,8 +88,7 @@ public final class UserFieldReplacement {
       return null;
     }
     try {
-      return ProcessHandle.of(Long.parseLong(fields[1])).filter(ProcessHandle::isAlive)
-        .flatMap(process -> process.info().startInstant())
+      return legend.core.ProcessIds.startOf(Long.parseLong(fields[1]))
         .filter(start -> start.toString().equals(fields[2]))
         .map(start -> fields[0]).orElse(null);
     } catch(final IllegalArgumentException e) {

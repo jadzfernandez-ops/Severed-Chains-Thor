@@ -2,7 +2,6 @@ package legend.game.release;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import legend.game.MainWindows;
 import legend.game.combat.hd.ImportedBattlePackageIntegrity;
 import legend.game.combat.hd.UserBattleReplacement;
 import legend.game.combat.hd.UserFieldReplacement;
@@ -70,7 +69,7 @@ public final class ReleaseRuntime {
       require(args.length == 4 || args.length == 5 && "--verify-only".equals(args[4]),
           "Usage: release <package-root> <state-root> <retail-files-root> <hd|native> [--verify-only]");
       require("native".equals(args[3]) || "hd".equals(args[3]), "Choose release mode hd or native");
-      require(Runtime.version().feature() == 25 && "amd64".equals(System.getProperty("os.arch"))
+      require("25".equals(System.getProperty("java.specification.version")) && "amd64".equals(System.getProperty("os.arch"))
           && System.getProperty("os.name").startsWith("Windows"), "Use a Windows x64 installation of Java 25");
       require(System.getProperty("dart.dev.readOnlyFiles") == null, "Remove dart.dev.readOnlyFiles for a release launch");
       final Path state = ReleaseFiles.directory(decodePath(args[1]));
@@ -89,7 +88,12 @@ public final class ReleaseRuntime {
       if(play) {
         activate(prepared, hd);
         System.out.println("Starting game...");
-        MainWindows.main(new String[0]);
+        // By name: the Android build has no MainWindows
+        try {
+          Class.forName("legend.game.MainWindows").getMethod("main", String[].class).invoke(null, (Object)new String[0]);
+        } catch(final ReflectiveOperationException e) {
+          throw new IllegalStateException(e.getCause() != null ? e.getCause() : e);
+        }
       }
     } catch(final IOException | RuntimeException failure) {
       System.err.println(LABEL + " preflight failure: " + failure.getMessage());
@@ -329,6 +333,67 @@ public final class ReleaseRuntime {
     return active != null;
   }
 
+  /** Set by {@link #activateEmbedded}: HD models beside a normally unpacked game, not a read-only Windows release install. */
+  private static volatile boolean embedded;
+
+  /**
+   * True for a Windows release launch, whose game files were extracted by Setup and must not be unpacked, patched or
+   * updated. False for {@link #activateEmbedded} (Android), where the game unpacks, patches and updates as usual.
+   */
+  public static boolean readOnlyAssets() {
+    return active != null && !embedded;
+  }
+
+  /**
+   * Android: turns on the built-in HD models from a pack prepared on the PC (android/tools/prepare-hd-characters.py):
+   * {@code packRoot/catalog.json} is this engine's release catalog with the pack's own manifest hashes (its textures are
+   * made smaller), {@code packRoot/assets} the model folders. No user replacements, no retail file profile check.
+   */
+  public static synchronized void activateEmbedded(final Path packRoot, final Path nativeRoot) throws IOException {
+    deactivateEmbedded();
+    require(active == null, "A release launch is already active");
+    final Path root = ReleaseFiles.directory(packRoot.toRealPath());
+    final JsonObject catalog = readObject(ReleaseFiles.member(root, "catalog.json"));
+    require(catalog.get("schema").getAsString().equals("sc-hd-release-catalog-v1"), "Unsupported HD character pack");
+    final JsonObject assets = catalog.getAsJsonObject("assets");
+    final Map<String, String> properties = new LinkedHashMap<>();
+    for(final var entry : catalog.getAsJsonObject("properties").entrySet()) {
+      final JsonObject option = entry.getValue().getAsJsonObject();
+      final String value = option.get("value").getAsString();
+      if(option.get("kind").getAsString().equals("path")) {
+        final Path resolved = ReleaseFiles.member(root, value);
+        require(Files.exists(resolved, LinkOption.NOFOLLOW_LINKS), "Missing HD pack folder for " + entry.getKey() + ": " + value);
+        properties.put(entry.getKey(), resolved.toString());
+      } else {
+        properties.put(entry.getKey(), value);
+      }
+    }
+    final Map<Path, Lineage> lineage = new LinkedHashMap<>();
+    for(final var entry : catalog.getAsJsonObject("lineage").entrySet()) {
+      final var manifest = assets.get(entry.getKey() + "/manifest.json");
+      require(manifest != null, "HD pack catalog has no manifest for " + entry.getKey());
+      lineage.put(ReleaseFiles.member(root, entry.getKey()), new Lineage(entry.getValue().getAsString(), manifest.getAsString()));
+    }
+    properties.forEach(System::setProperty);
+    active = new Prepared(nativeRoot, null, Map.copyOf(properties), Map.copyOf(lineage), null, null, null, false, null, false, Map.of(), Map.of());
+    embedded = true;
+  }
+
+  /** Undoes {@link #activateEmbedded}: the original models come back the next time the mods boot. */
+  public static synchronized void deactivateEmbedded() {
+    final Prepared release = active;
+    if(release != null && embedded) {
+      release.properties().keySet().forEach(System::clearProperty);
+      active = null;
+      embedded = false;
+    }
+  }
+
+  /** Whether {@link #activateEmbedded} is in effect. */
+  public static boolean embedded() {
+    return active != null && embedded;
+  }
+
   /** The state folder this release launch was prepared with, or null outside a release launch. */
   public static Path stateFolder() {
     final Prepared release = active;
@@ -412,8 +477,7 @@ public final class ReleaseRuntime {
   }
 
   private static void recordDrawReceipt(final Path state, final String receiptName, final String packageId, final String label) {
-    final ProcessHandle current = ProcessHandle.current();
-    final var start = current.info().startInstant();
+    final var start = legend.core.ProcessIds.currentStart();
     if(start.isEmpty()) {
       return;
     }
@@ -425,7 +489,7 @@ public final class ReleaseRuntime {
       }
       final Path temp = Files.createTempFile(root, ".draw-", ".tmp");
       try {
-        Files.writeString(temp, packageId + "\n" + current.pid() + "\n" + start.get() + "\n", StandardCharsets.US_ASCII);
+        Files.writeString(temp, packageId + "\n" + legend.core.ProcessIds.current() + "\n" + start.get() + "\n", StandardCharsets.US_ASCII);
         Files.move(temp, receipt, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
       } finally {
         Files.deleteIfExists(temp);

@@ -1,5 +1,6 @@
 package legend.game.unpacker;
 
+import legend.core.GamePaths;
 import legend.game.release.ReleaseRuntime;
 
 import java.io.IOException;
@@ -11,20 +12,22 @@ import java.nio.file.Path;
  */
 public final class DevelopmentAssetSource {
   private DevelopmentAssetSource() { }
-  public static boolean enabled() { return ReleaseRuntime.enabled() || System.getProperty("dart.dev.readOnlyFiles") != null; }
+  // readOnlyAssets: the embedded (Android) HD runtime keeps the normal unpack, patch and file root
+  public static boolean enabled() { return ReleaseRuntime.readOnlyAssets() || System.getProperty("dart.dev.readOnlyFiles") != null; }
   public static Path root() {
-    if(ReleaseRuntime.enabled()) return ReleaseRuntime.nativeRoot();
+    if(ReleaseRuntime.readOnlyAssets()) return ReleaseRuntime.nativeRoot();
     return enabled() ? Path.of(System.getProperty("dart.dev.readOnlyFiles")).toAbsolutePath().normalize() : Unpacker.ROOT;
   }
   public static Path fieldRoot() {
     return fieldPath();
   }
   public static Path fieldPath(final String... names) {
-    final String root = ReleaseRuntime.enabled() ? ReleaseRuntime.nativeRoot().toString() : System.getProperty("dart.dev.readOnlyFiles", "files");
+    // Without a release or development source, the unpacked files (GamePaths: ./files on desktop, the app folder on Android)
+    final String root = ReleaseRuntime.enabled() ? ReleaseRuntime.nativeRoot().toString() : System.getProperty("dart.dev.readOnlyFiles", GamePaths.files().toString());
     return Path.of(root, names);
   }
   public static void validate() throws IOException {
-    if(ReleaseRuntime.enabled()) {
+    if(ReleaseRuntime.readOnlyAssets()) {
       ReleaseRuntime.validateNativeEntry();
       return;
     }
