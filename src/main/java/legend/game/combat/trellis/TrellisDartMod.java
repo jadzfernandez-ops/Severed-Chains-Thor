@@ -88,7 +88,9 @@ public final class TrellisDartMod {
       old.mesh.delete();
     }
   }
-  @EventListener public void ended(BattleEndedEvent event) {
+  /** Released when the game leaves the battle: BattleEndedEvent comes before the fade-out, which still shows the victory pose */
+  @EventListener public void ended(final legend.game.modding.events.engine.EngineStateChangeEvent event) {
+    if(legend.game.EngineStates.currentEngineState_8004dd04 instanceof legend.game.combat.Battle) return;
     for(int index:entries.keySet().toArray(Integer[]::new)) remove(index);
   }
 }

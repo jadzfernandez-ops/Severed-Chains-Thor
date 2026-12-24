@@ -427,7 +427,9 @@ public final class HdBattleMod {
     }
   }
 
-  @EventListener public void ended(final BattleEndedEvent event) {
+  /** Released when the game leaves the battle: BattleEndedEvent comes before the fade-out, which still shows the victory pose */
+  @EventListener public void ended(final legend.game.modding.events.engine.EngineStateChangeEvent event) {
+    if(legend.game.EngineStates.currentEngineState_8004dd04 instanceof legend.game.combat.Battle) return;
     for(final int index : this.entries.keySet().toArray(Integer[]::new)) {
       this.remove(index);
     }

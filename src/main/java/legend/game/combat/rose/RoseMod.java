@@ -64,5 +64,7 @@ public final class RoseMod {
     }
   }
   private void remove(int index){var old=entries.remove(index);if(old!=null){if(old.replacing)old.player.model_148.partInvisible_f4=old.savedVisibility;old.mesh.delete();modelsDeleted++;}}
-  @EventListener public void ended(BattleEndedEvent event){for(int i:entries.keySet().toArray(Integer[]::new))remove(i);}
+  /** Released when the game leaves the battle: BattleEndedEvent comes before the fade-out, which still shows the victory pose */
+  @EventListener public void ended(final legend.game.modding.events.engine.EngineStateChangeEvent event){
+    if(legend.game.EngineStates.currentEngineState_8004dd04 instanceof legend.game.combat.Battle) return;for(int i:entries.keySet().toArray(Integer[]::new))remove(i);}
 }
