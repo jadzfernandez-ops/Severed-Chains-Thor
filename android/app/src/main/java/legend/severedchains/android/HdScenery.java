@@ -49,5 +49,17 @@ public final class HdScenery {
             }
         }
         Log.i(TAG, "Repainted scenery: " + started + " of " + READERS.size() + " readers in " + (System.nanoTime() - start) / 1_000_000 + " ms");
+
+        // Reflective town water and smoother overlay water (Limitless Dragoon's WaterFX, data from its jar)
+        if(seraphim.water.WaterFX.available()) {
+            try {
+                new seraphim.water.WaterFX();
+                Log.i(TAG, "HD water on");
+            } catch(final RuntimeException | LinkageError e) {
+                Log.w(TAG, "HD water failed to start", e);
+            }
+        } else {
+            Log.i(TAG, "No HD water (" + seraphim.water.WaterFX.jar() + " missing)");
+        }
     }
 }

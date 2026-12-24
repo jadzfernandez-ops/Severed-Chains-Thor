@@ -184,6 +184,7 @@ public class RetailSubmap extends Submap {
   private int[] mapPicture;
   private Rect4i backgroundRect;
   private Obj backgroundObj;
+  private boolean modBackground;
   private final MV backgroundTransforms = new MV();
   private Texture[] foregroundTextures;
   /** Where each cut-out sits in the background (background pixels), for the HD copies */
@@ -929,6 +930,33 @@ public class RetailSubmap extends Submap {
     return this.mapPicture;
   }
 
+  /** True if a mod (the repainted HD scenery) supplied this map's background picture */
+  public boolean isModBackground() {
+    return this.modBackground;
+  }
+
+  // For the HD water (seraphim.water, from Limitless Dragoon): the effect model, the background plate and the cut-out pieces
+
+  public Model124 getSubmapModel() {
+    return this.submapModel_800d4bf8;
+  }
+
+  public Texture getBackgroundTexture() {
+    return this.backgroundTexture;
+  }
+
+  public Obj getBackgroundObj() {
+    return this.backgroundObj;
+  }
+
+  public void setBackgroundObj(final Obj obj) {
+    this.backgroundObj = obj;
+  }
+
+  public EnvironmentRenderingMetrics24[] getEnvRenderMetrics() {
+    return this.envRenderMetrics_800cb710;
+  }
+
   public Rect4i getBackgroundRect() {
     return this.backgroundRect;
   }
@@ -978,6 +1006,7 @@ public class RetailSubmap extends Submap {
 
     // The lower screen's map always gets the original picture, also when a mod supplies the background (repainted HD scenery)
     final boolean modBackground = event.background != null;
+    this.modBackground = modBackground;
     this.mapPicture = new int[this.backgroundRect.w * this.backgroundRect.h];
 
     if(modBackground) {

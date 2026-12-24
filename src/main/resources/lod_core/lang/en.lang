@@ -286,6 +286,8 @@ lod_core.config.hd_characters.help=Shows the party in the HD models of the LOD H
 Takes effect the next time you load a save.
 lod_core.config.battery_saver.label=Battery Saver
 lod_core.config.battery_saver.help=Draws the game at 720p without anti-aliasing or Scene Look\nso the battery lasts longer. Resolution, Anti-Aliasing and Scene Look\nare kept for when you turn it off.
+lod_core.config.hd_town_water.label=HD Reflective Water
+lod_core.config.hd_town_water.help=Water in towns and dungeons moves, foams and mirrors what stands around it\n(about 110 scenes, from Limitless Dragoon). Only on the repainted backgrounds.
 lod_core.config.smooth_battles.label=Battle Frame Rate
 lod_core.config.smooth_battles.help=How smooth battles look. 20 FPS is the original.\nAttack timing, additions and game speed stay the same.\nOnly at normal speed (not with Turbo). Capped at what the screen can show.
 lod_core.config.smooth_battles.FPS_20=20 FPS (Original)

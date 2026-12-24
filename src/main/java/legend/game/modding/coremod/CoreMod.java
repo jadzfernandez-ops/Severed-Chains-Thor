@@ -139,6 +139,8 @@ public class CoreMod {
   public static final RegistryDelegate<HdCharactersConfig> HD_CHARACTERS_CONFIG = CONFIG_REGISTRAR.register("hd_characters", HdCharactersConfig::new);
   public static final RegistryDelegate<BatterySaverConfig> BATTERY_SAVER_CONFIG = CONFIG_REGISTRAR.register("battery_saver", BatterySaverConfig::new);
   public static final RegistryDelegate<SmoothBattlesConfigEntry> SMOOTH_BATTLES_CONFIG = CONFIG_REGISTRAR.register("smooth_battles", SmoothBattlesConfigEntry::new);
+  /** Limitless Dragoon's reflective town water (Android: its WaterFX jar in Dragoon4K/mods, repainted backgrounds only) */
+  public static final RegistryDelegate<BoolConfigEntry> HD_TOWN_WATER_CONFIG = CONFIG_REGISTRAR.register("hd_town_water", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS));
   public static final RegistryDelegate<FieldFrameRateConfigEntry> FIELD_FRAME_RATE_CONFIG = CONFIG_REGISTRAR.register("field_frame_rate", FieldFrameRateConfigEntry::new);
   public static final RegistryDelegate<SecondScreenConfig> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", SecondScreenConfig::new);
   public static final RegistryDelegate<MapMarkersConfig> MAP_MARKERS_CONFIG = CONFIG_REGISTRAR.register("map_markers", MapMarkersConfig::new);

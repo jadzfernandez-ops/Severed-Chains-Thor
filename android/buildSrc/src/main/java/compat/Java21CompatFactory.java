@@ -70,7 +70,7 @@ public abstract class Java21CompatFactory implements AsmClassVisitorFactory<Inst
   @Override
   public boolean isInstrumentable(final ClassData classData) {
     final String name = classData.getClassName();
-    return (name.startsWith("legend.") || name.startsWith("discord.") || name.startsWith("org.legendofdragoon.") || name.startsWith("org.apache.commons.io.")) && !name.startsWith("legend.android.compat.");
+    return (name.startsWith("legend.") || name.startsWith("seraphim.") || name.startsWith("discord.") || name.startsWith("org.legendofdragoon.") || name.startsWith("org.apache.commons.io.")) && !name.startsWith("legend.android.compat.");
   }
 
   private static final class Rewriter extends MethodVisitor {
