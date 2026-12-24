@@ -22,6 +22,14 @@ public final class Art {
             return true;
         }
     }
+    /** HD Townspeople option (on by default): repainted people and Dart in towns */
+    public static boolean townspeople() {
+        try {
+            return enabled() && !Boolean.FALSE.equals(legend.core.GameEngine.CONFIG.getConfig(legend.game.modding.coremod.CoreMod.HD_TOWNSPEOPLE_CONFIG.get()));
+        } catch(RuntimeException e) {
+            return true;
+        }
+    }
     public static boolean fits(Texture t,int w,int h) {
         return t.width==w && t.height==h || t.width==(w+1)/2 && t.height==(h+1)/2;
     }
