@@ -78,13 +78,24 @@ final class PartyView extends View {
 
         final int n = Math.max(1, s.members.size());
         final float top = pad + 48.0f;
-        final float cardH = Math.min(330.0f, (this.getHeight() - top - pad - (n - 1) * 16.0f) / n);
+        // Compact cards (bars two to a row): three fit with room to spare, and fewer members don't stretch them
+        final float cardH = Math.min(CARD_HEIGHT, (this.getHeight() - top - pad - (n - 1) * 14.0f) / n);
+        // One value column width for every bar, so the bars line up from card to card
+        float valueW = this.value.measureText("999 / 999");
+        for(final PartySnapshot.Member m : s.members) {
+            valueW = Math.max(valueW, this.value.measureText(m.hp() + " / " + m.maxHp()));
+            valueW = Math.max(valueW, this.value.measureText(m.mp() + " / " + m.maxMp()));
+            valueW = Math.max(valueW, this.value.measureText(m.sp() + " / " + m.maxSp()));
+            valueW = Math.max(valueW, this.value.measureText(m.xp() + " / " + m.xpNext()));
+        }
         for(int i = 0; i < s.members.size(); i++) {
-            this.drawMember(canvas, s.members.get(i), pad, top + i * (cardH + 16.0f), this.getWidth() - pad * 2, cardH);
+            this.drawMember(canvas, s.members.get(i), pad, top + i * (cardH + 14.0f), this.getWidth() - pad * 2, cardH, valueW + 18.0f);
         }
     }
 
-    private void drawMember(final Canvas canvas, final PartySnapshot.Member m, final float x, final float y, final float w0, final float h) {
+    private static final float CARD_HEIGHT = 182.0f;
+
+    private void drawMember(final Canvas canvas, final PartySnapshot.Member m, final float x, final float y, final float w0, final float h, final float valueW) {
         this.rect.set(x, y, x + w0, y + h);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.card);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.cardEdge);
@@ -103,20 +114,23 @@ final class PartyView extends View {
             canvas.drawText("Dragoon Lv " + m.dragoonLevel(), tagX, line, this.dragoon);
         }
 
-        final float rowH = Math.min(48.0f, (h - 100.0f) / 4.0f);
-        line += 12.0f;
-        this.drawBar(canvas, "HP", m.hp(), m.maxHp(), m.hp() * 4 <= m.maxHp() ? this.hpLow : this.hp, ix, line, w - 44.0f, rowH);
-        line += rowH;
-        this.drawBar(canvas, "MP", m.mp(), m.maxMp(), this.mp, ix, line, w - 44.0f, rowH);
+        // Bars two to a row: HP | MP, then SP | EXP (EXP on the left without a Dragoon)
+        final float rowH = Math.max(24.0f, Math.min(38.0f, (h - 106.0f) / 2.0f));
+        final float gap = 30.0f;
+        final float colW = (w - 44.0f - gap) / 2.0f;
+        line += 8.0f;
+        this.drawBar(canvas, "HP", m.hp(), m.maxHp(), m.hp() * 4 <= m.maxHp() ? this.hpLow : this.hp, ix, line, colW, rowH, valueW);
+        this.drawBar(canvas, "MP", m.mp(), m.maxMp(), this.mp, ix + colW + gap, line, colW, rowH, valueW);
         line += rowH;
         if(m.hasDragoon()) {
-            this.drawBar(canvas, "SP", m.sp(), m.maxSp(), this.sp, ix, line, w - 44.0f, rowH);
-            line += rowH;
+            this.drawBar(canvas, "SP", m.sp(), m.maxSp(), this.sp, ix, line, colW, rowH, valueW);
+            this.drawBar(canvas, "EXP", m.xp(), m.xpNext(), this.xp, ix + colW + gap, line, colW, rowH, valueW);
+        } else {
+            this.drawBar(canvas, "EXP", m.xp(), m.xpNext(), this.xp, ix, line, colW, rowH, valueW);
         }
-        this.drawBar(canvas, "EXP", m.xp(), m.xpNext(), this.xp, ix, line, w - 44.0f, rowH);
         line += rowH;
 
-        if(m.addition() != null && line + 30.0f < y + h) {
+        if(m.addition() != null && line + 24.0f < y + h) {
             final String label = m.addition() + (m.additionLevel() > 0 ? "  Lv " + m.additionLevel() : "") + "  ·  " + m.additionPresses() + " presses";
             canvas.drawText(label, ix, line + 30.0f, this.small);
             if(m.additionUses() >= 0) {
@@ -149,13 +163,12 @@ final class PartyView extends View {
     }
 
     private void drawBar(final Canvas canvas, final String label, final int current, final int max, final Paint colour,
-                         final float x, final float y, final float w, final float h) {
+                         final float x, final float y, final float w, final float h, final float valueW) {
         if(max <= 0) {
             return;
         }
-        final float labelW = 70.0f;
-        final float valueW = 210.0f;
-        final float barH = Math.max(10.0f, h * 0.38f);
+        final float labelW = 66.0f;
+        final float barH = Math.max(10.0f, h * 0.36f);
         final float barY = y + (h - barH) / 2.0f;
         canvas.drawText(label, x, barY + barH / 2.0f + 9.0f, this.small);
         final float bx = x + labelW;
