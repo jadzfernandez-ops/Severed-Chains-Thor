@@ -320,7 +320,7 @@ public final class Awt {
     public String getFamily() { return this.name; }
 
     private static void load() {
-      try(final DataInputStream in = new DataInputStream(new GZIPInputStream(Font.class.getResourceAsStream("/seraphim/hdmenus/lettering.mask")))) {
+      try(final DataInputStream in = new DataInputStream(new GZIPInputStream(seraphim.hdmenus.Res.open("/seraphim/hdmenus/lettering.mask")))) {
         for(int left = in.readInt(); left > 0; left--) {
           final Map<String, GlyphVector> face = FACES.computeIfAbsent(in.readUTF(), key -> new HashMap<>());
           final String text = in.readUTF();

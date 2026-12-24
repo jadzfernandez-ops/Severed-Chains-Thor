@@ -11,7 +11,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** The HD menus' pictures and letter shapes, from the mod's jar on the device ({@code <data root>/Dragoon4K/mods}); its classes are never loaded */
-final class Res {
+public final class Res {
     static final Path JAR = legend.core.GamePaths.root().resolve("Dragoon4K/mods/HDMenus-v09-android.jar");
     private static ZipFile zip;
 
@@ -22,7 +22,7 @@ final class Res {
     }
 
     /** Like Class.getResourceAsStream from seraphim.hdmenus: a relative name is below seraphim/hdmenus/, "/x" is from the root. Null if missing. */
-    static synchronized InputStream open(final String name) {
+    public static synchronized InputStream open(final String name) {
         try {
             if(zip == null) {
                 zip = new ZipFile(JAR.toFile());
