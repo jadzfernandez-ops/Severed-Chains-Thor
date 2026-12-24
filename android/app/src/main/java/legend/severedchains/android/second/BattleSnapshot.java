@@ -34,7 +34,7 @@ public final class BattleSnapshot {
     public record Fighter(String name, int hp, int maxHp, int mp, int maxMp, int sp, int maxSp, boolean dragoon, int status,
                           boolean turn, String addition, int additionLevel, int additionPresses,
                           int additionUses, int additionUsesNext,
-                          String element, int elementColour, String weakness, String drops) { }
+                          String element, int elementColour, String weakness, String drops, int charId) { }
 
     /**
      * The running Addition's button windows, in the overlay's own frame count (the same numbers the game checks a press
@@ -95,7 +95,7 @@ public final class BattleSnapshot {
                 p.stats.getStat(LodMod.HP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.HP_STAT.get()).getMax(),
                 p.stats.getStat(LodMod.MP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.MP_STAT.get()).getMax(),
                 p.stats.getStat(LodMod.SP_STAT.get()).getCurrent(), p.stats.getStat(LodMod.SP_STAT.get()).getMax(),
-                p.isDragoon(), p.status_0e, p == turn, addition, level, presses, uses, usesNext, null, 0, null, null));
+                p.isDragoon(), p.status_0e, p == turn, addition, level, presses, uses, usesNext, null, 0, null, null, p.charId_272));
         }
 
         final List<Fighter> enemies = new ArrayList<>();
@@ -149,7 +149,7 @@ public final class BattleSnapshot {
             }
             enemies.add(new Fighter(name != null ? name : "Enemy",
                 m.stats.getStat(LodMod.HP_STAT.get()).getCurrent(), m.stats.getStat(LodMod.HP_STAT.get()).getMax(),
-                0, 0, 0, 0, false, m.status_0e, m == turn, null, 0, 0, -1, 0, element, colour, weakness, drops));
+                0, 0, 0, 0, false, m.status_0e, m == turn, null, 0, 0, -1, 0, element, colour, weakness, drops, -1));
         }
 
         return new BattleSnapshot(List.copyOf(party), List.copyOf(enemies));

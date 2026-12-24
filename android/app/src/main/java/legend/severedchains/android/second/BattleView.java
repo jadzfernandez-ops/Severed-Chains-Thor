@@ -32,6 +32,10 @@ final class BattleView extends View {
     private final Paint press = fill(Color.rgb(236, 170, 60));
     private final Paint pressEdge = stroke(Color.rgb(90, 60, 20), 2.0f);
     private final RectF rect = new RectF();
+    /** HD portrait frame and picture (Portraits; drawn only when the HD menus jar is on the device) */
+    private final android.graphics.Paint portraitPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    private final android.graphics.Path portraitClip = new android.graphics.Path();
+    private final android.graphics.Rect portraitSource = new android.graphics.Rect();
 
     private final Paint timingPanel = fill(Color.argb(235, 12, 14, 22));
     private final Paint window = fill(Color.rgb(236, 170, 60));
@@ -186,12 +190,15 @@ final class BattleView extends View {
         }
     }
 
-    private void drawPartyCard(final Canvas canvas, final BattleSnapshot.Fighter f, final float x, final float y, final float w, final float h) {
-        this.rect.set(x, y, x + w, y + h);
+    private void drawPartyCard(final Canvas canvas, final BattleSnapshot.Fighter f, final float x, final float y, final float w0, final float h) {
+        this.rect.set(x, y, x + w0, y + h);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.card);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, f.turn() ? this.cardTurn : this.cardEdge);
 
-        final float ix = x + 22.0f;
+        // HD portrait on the left; everything else moves right by its width
+        final float shift = this.drawPortrait(canvas, f.charId(), x, y, h);
+        final float w = w0 - shift;
+        final float ix = x + shift + 22.0f;
         float line = y + 46.0f;
         canvas.drawText(f.name(), ix, line, this.name);
         float tagX = ix + this.name.measureText(f.name()) + 18.0f;
@@ -220,7 +227,7 @@ final class BattleView extends View {
             final String label = f.addition() + (f.additionLevel() > 0 ? "  Lv " + f.additionLevel() : "");
             canvas.drawText(label, ix, line + 30.0f, this.small);
             // Uses towards the next level, right-aligned
-            float right = x + w - 20.0f;
+            float right = x + w0 - 20.0f;
             if(f.additionUses() >= 0) {
                 final String uses = f.additionUsesNext() > 0
                     ? "Uses " + f.additionUses() + " / " + f.additionUsesNext()
@@ -236,6 +243,28 @@ final class BattleView extends View {
                 canvas.drawCircle(dx, line + 21.0f, 10.0f, this.pressEdge);
             }
         }
+    }
+
+    /** Draws the HD portrait square at the card's left edge; returns how far the text has to move right (0 without a portrait) */
+    private float drawPortrait(final Canvas canvas, final int charId, final float x, final float y, final float h) {
+        final android.graphics.Bitmap portrait = Portraits.get(charId, this);
+        if(portrait == null) {
+            return 0.0f;
+        }
+        final float inset = 12.0f;
+        final float side = h - inset * 2.0f;
+        this.rect.set(x + inset, y + inset, x + inset + side, y + inset + side);
+        this.portraitClip.reset();
+        this.portraitClip.addRoundRect(this.rect, 14.0f, 14.0f, android.graphics.Path.Direction.CW);
+        // Square crop from the top of the picture: the faces sit there
+        final int crop = Math.min(portrait.getWidth(), portrait.getHeight());
+        this.portraitSource.set((portrait.getWidth() - crop) / 2, 0, (portrait.getWidth() + crop) / 2, crop);
+        canvas.save();
+        canvas.clipPath(this.portraitClip);
+        canvas.drawBitmap(portrait, this.portraitSource, this.rect, this.portraitPaint);
+        canvas.restore();
+        canvas.drawRoundRect(this.rect, 14.0f, 14.0f, this.cardEdge);
+        return side + inset;
     }
 
     private void drawBar(final Canvas canvas, final String label, final int current, final int max, final Paint colour,

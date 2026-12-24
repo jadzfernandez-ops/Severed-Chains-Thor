@@ -138,6 +138,11 @@ public final class HDMenus {
         broken=true;
         active=false;
     }
+    /** The battle results screen (EXP, gold, items) uses the same portrait icons as the menus */
+    static boolean resultsScreen(){
+        try {return !broken && legend.game.SItem.menuStack.findScreen(legend.game.inventory.screens.PostBattleScreen.class)!=null;}
+        catch(RuntimeException e) {return false;}
+    }
     static boolean inMenu(){return !broken && Menus.whichMenu_800bdc38!=WhichMenu.NONE_0;}
 
     @SuppressWarnings("unchecked")
@@ -282,7 +287,7 @@ public final class HDMenus {
                 if(!REGISTRIES.characterTemplates.hasEntry(id))continue;
                 e.setValue(new TextureAtlasIcon(atlas,source.rect,0) {
                     @Override public QueuedModelStandard render(MV mv) {
-                        if(!inMenu() || !HDMenusConfigs.hdPortraits())return source.render(mv);
+                        if(!(inMenu() || resultsScreen()) || !HDMenusConfigs.hdPortraits())return source.render(mv);
                         var hd=portraits.computeIfAbsent(name,key->{
                             var portrait=MenuPortrait.load(name);
                             if(portrait!=null)return portrait;

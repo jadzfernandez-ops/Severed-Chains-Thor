@@ -26,6 +26,10 @@ final class PartyView extends View {
     private final Paint header = text(Color.rgb(140, 150, 170), 28.0f, true);
     private final Paint dragoon = text(Color.rgb(255, 214, 102), 26.0f, true);
     private final RectF rect = new RectF();
+    /** HD portrait frame and picture (Portraits; drawn only when the HD menus jar is on the device) */
+    private final android.graphics.Paint portraitPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    private final android.graphics.Path portraitClip = new android.graphics.Path();
+    private final android.graphics.Rect portraitSource = new android.graphics.Rect();
 
     private PartySnapshot snapshot = PartySnapshot.EMPTY;
 
@@ -80,12 +84,15 @@ final class PartyView extends View {
         }
     }
 
-    private void drawMember(final Canvas canvas, final PartySnapshot.Member m, final float x, final float y, final float w, final float h) {
-        this.rect.set(x, y, x + w, y + h);
+    private void drawMember(final Canvas canvas, final PartySnapshot.Member m, final float x, final float y, final float w0, final float h) {
+        this.rect.set(x, y, x + w0, y + h);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.card);
         canvas.drawRoundRect(this.rect, 18.0f, 18.0f, this.cardEdge);
 
-        final float ix = x + 22.0f;
+        // HD portrait on the left; everything else moves right by its width
+        final float shift = this.drawPortrait(canvas, m.charId(), x, y, h);
+        final float w = w0 - shift;
+        final float ix = x + shift + 22.0f;
         float line = y + 46.0f;
         canvas.drawText(m.name(), ix, line, this.name);
         float tagX = ix + this.name.measureText(m.name()) + 18.0f;
@@ -114,9 +121,31 @@ final class PartyView extends View {
             canvas.drawText(label, ix, line + 30.0f, this.small);
             if(m.additionUses() >= 0) {
                 final String uses = m.additionUsesNext() > 0 ? "Uses " + m.additionUses() + " / " + m.additionUsesNext() : "Uses " + m.additionUses() + " · Max";
-                canvas.drawText(uses, x + w - 20.0f - this.small.measureText(uses), line + 30.0f, this.small);
+                canvas.drawText(uses, x + w0 - 20.0f - this.small.measureText(uses), line + 30.0f, this.small);
             }
         }
+    }
+
+    /** Draws the HD portrait square at the card's left edge; returns how far the text has to move right (0 without a portrait) */
+    private float drawPortrait(final Canvas canvas, final int charId, final float x, final float y, final float h) {
+        final android.graphics.Bitmap portrait = Portraits.get(charId, this);
+        if(portrait == null) {
+            return 0.0f;
+        }
+        final float inset = 12.0f;
+        final float side = h - inset * 2.0f;
+        this.rect.set(x + inset, y + inset, x + inset + side, y + inset + side);
+        this.portraitClip.reset();
+        this.portraitClip.addRoundRect(this.rect, 14.0f, 14.0f, android.graphics.Path.Direction.CW);
+        // Square crop from the top of the picture: the faces sit there
+        final int crop = Math.min(portrait.getWidth(), portrait.getHeight());
+        this.portraitSource.set((portrait.getWidth() - crop) / 2, 0, (portrait.getWidth() + crop) / 2, crop);
+        canvas.save();
+        canvas.clipPath(this.portraitClip);
+        canvas.drawBitmap(portrait, this.portraitSource, this.rect, this.portraitPaint);
+        canvas.restore();
+        canvas.drawRoundRect(this.rect, 14.0f, 14.0f, this.cardEdge);
+        return side + inset;
     }
 
     private void drawBar(final Canvas canvas, final String label, final int current, final int max, final Paint colour,

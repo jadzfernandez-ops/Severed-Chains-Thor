@@ -150,6 +150,10 @@ public final class AndroidPlatformManager extends PlatformManager {
     @Override
     public void bootHdScenery() { legend.severedchains.android.HdScenery.boot(); }
 
+    /** The engine's version label says SNAPSHOT-CHANNEL (no release tokens in our build); the title shows engine + Android instead */
+    @Override
+    public String versionLabel() { return legend.core.Version.VERSION + " Android"; }
+
     /** Leak notices stay in the log (debug.log); on the Thor they covered the top of the screen at every scene change */
     @Override
     public boolean showsLeakNotices() { return false; }

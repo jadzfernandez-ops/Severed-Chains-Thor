@@ -15,7 +15,7 @@ import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 
 /** The party outside battle, for the second screen's Party page. Built on the game thread, drawn on the UI thread. */
 public final class PartySnapshot {
-    public record Member(String name, int level, int xp, int xpNext, int dragoonLevel, boolean hasDragoon,
+    public record Member(int charId, String name, int level, int xp, int xpNext, int dragoonLevel, boolean hasDragoon,
                          int hp, int maxHp, int mp, int maxMp, int sp, int maxSp,
                          String addition, int additionLevel, int additionPresses, int additionUses, int additionUsesNext) { }
 
@@ -70,7 +70,7 @@ public final class PartySnapshot {
             } catch(final RuntimeException e) {
                 xpNext = 0;
             }
-            members.add(new Member(I18n.translate(c.template), c.level_12, c.xp_00, xpNext, c.dlevel_13, c.hasDragoon(),
+            members.add(new Member(id, I18n.translate(c.template), c.level_12, c.xp_00, xpNext, c.dlevel_13, c.hasDragoon(),
                 c.stats.getStat(LodMod.HP_STAT.get()).getCurrent(), c.stats.getStat(LodMod.HP_STAT.get()).getMax(),
                 c.stats.getStat(LodMod.MP_STAT.get()).getCurrent(), c.stats.getStat(LodMod.MP_STAT.get()).getMax(),
                 c.stats.getStat(LodMod.SP_STAT.get()).getCurrent(), c.stats.getStat(LodMod.SP_STAT.get()).getMax(),

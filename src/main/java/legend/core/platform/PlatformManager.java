@@ -181,6 +181,9 @@ public abstract class PlatformManager {
   /** Starts the readers of repainted HD scenery, if this host has them (Android: Limitless Dragoon's pack in Dragoon4K). Called by GameEngine.bootMods. */
   public void bootHdScenery() { }
 
+  /** Version text in the title screen's corner */
+  public String versionLabel() { return legend.core.Version.FULL_VERSION; }
+
   /** Developer notices for graphics not freed at a scene change ("Leaked texture: ..."); the Android app only logs them */
   public boolean showsLeakNotices() { return true; }
 
