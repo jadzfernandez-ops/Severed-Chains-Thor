@@ -26,14 +26,10 @@ public final class HdScenery {
         seraphim.fletz.FletzCity::new,
         seraphim.donau.DonauCity::new,
         seraphim.disc1.Disc1Scenery::new,
-        seraphim.later.LaterScenery::new,
-        // Repainted townspeople and field Dart (HD Townspeople option)
-        seraphim.seles.character.SelesDart::new,
-        seraphim.seles.residents.Residents::new,
-        seraphim.fletz.residents.Residents::new,
-        seraphim.donau.residents.Residents::new,
-        seraphim.disc1.npcs.Disc1Npcs::new,
-        seraphim.later.npcs.LaterNpcs::new
+        seraphim.later.LaterScenery::new
+        // Repainted townspeople (SelesDart, Residents x3, Disc1Npcs, LaterNpcs) are off: they turn character polygons
+        // to 24-bit textures, and our TmdObjLoader needs the texture size for those ("24bpp textures must have texture
+        // width/height specified" in towns, 2026-12-24). Back on once the size is passed through.
     );
 
     /** The event manager holds listeners weakly: the readers must be kept here or a garbage collection silently drops them */
