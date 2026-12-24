@@ -488,6 +488,11 @@ public class RenderEngine {
     return oldCallback;
   }
 
+  /** The batch the game queues into (for the world-map sea, seraphim.world) */
+  public RenderBatch getMainBatch() {
+    return this.mainBatch;
+  }
+
   /** False if something needs each frame to be exactly what the game drew */
   public boolean canInterpolate() {
     return !this.paused && !this.togglePause && !this.allowMovement && legacyMode == 0;

@@ -162,6 +162,19 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     return (T)this;
   }
 
+  /** For mods compiled into the Android app (seraphim.world): the drawn object, which they may swap, and the colour */
+  public Obj getObj() {
+    return this.obj;
+  }
+
+  public void setObj(final Obj obj) {
+    this.obj = obj;
+  }
+
+  public Vector3f getColour() {
+    return this.colour;
+  }
+
   /** Identifies this model among others from the same owner so that its motion can be smoothed, see {@link InterpolationMode} */
   public T interpolationKey(final Object key) {
     this.interpolationKey = key;

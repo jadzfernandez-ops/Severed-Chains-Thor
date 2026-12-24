@@ -263,6 +263,11 @@ public class WMap extends EngineState<WMap> {
   private int atmosphericEffectStage_800c66a4;
   private final WMapModelAndAnimData258 modelAndAnimData_800c66a8 = new WMapModelAndAnimData258();
 
+  /** For the world-map sea (seraphim.world) */
+  public WMapModelAndAnimData258 getModelAndAnimData() {
+    return this.modelAndAnimData_800c66a8;
+  }
+
   private final WMapCameraAndLights19c0 wmapCameraAndLights19c0_800c66b0 = new WMapCameraAndLights19c0();
 
   /**

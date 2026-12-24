@@ -475,6 +475,19 @@ public final class AndroidGlesRenderApi implements RenderApi {
             optionsFactory);
     }
 
+    /** A raw program from precompiled vertex, geometry and fragment stages in the assets (caller deletes it) */
+    public int rawProgram(final String vertexPath, final String geometryPath, final String fragmentPath) throws IOException {
+        requireCreated();
+        final int program = AndroidGlesResources.createProgram(
+            AndroidGlesShaderSource.load(assets, vertexPath, 320),
+            AndroidGlesShaderSource.load(assets, geometryPath, 320),
+            AndroidGlesShaderSource.load(assets, fragmentPath, 320));
+        if(program == 0) {
+            throw new IOException("Failed to create GLES program " + fragmentPath);
+        }
+        return program;
+    }
+
     @Override
     public AndroidGlesUniformBuffer makeUniformBuffer(final long size, final int binding) {
         requireCreated();

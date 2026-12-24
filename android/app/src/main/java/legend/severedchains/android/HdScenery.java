@@ -61,5 +61,15 @@ public final class HdScenery {
         } else {
             Log.i(TAG, "No HD water (" + seraphim.water.WaterFX.jar() + " missing)");
         }
+
+        // World-map sea, clouds, snow and smoke (Limitless Dragoon's WorldFX, data from its jar)
+        if(seraphim.world.WorldFX.available()) {
+            try {
+                new seraphim.world.WorldFX();
+                Log.i(TAG, "HD world map water on");
+            } catch(final RuntimeException | LinkageError e) {
+                Log.w(TAG, "HD world map water failed to start", e);
+            }
+        }
     }
 }
