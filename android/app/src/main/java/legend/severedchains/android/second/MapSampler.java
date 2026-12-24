@@ -872,7 +872,8 @@ final class MapSampler {
             chestsLeft[i] = left != null ? left[0] : -1;
             stardustLeft[i] = left != null ? left[1] : -1;
         }
-        final int continent = wmap.mapState_800c6798.continent_00.continentNum;
+        // The continent is set a moment after the world map starts loading
+        final int continent = wmap.mapState_800c6798.continent_00 != null ? wmap.mapState_800c6798.continent_00.continentNum : -1;
         final String title = continent >= 0 && continent < worldMapNames_8011c1ec.length ? worldMapNames_8011c1ec[continent] : null;
 
         final MapSnapshot snapshot = new MapSnapshot(MapSnapshot.Kind.WORLD, new float[0][], new byte[0], this.worldLines, this.worldPoints, this.worldNames,
