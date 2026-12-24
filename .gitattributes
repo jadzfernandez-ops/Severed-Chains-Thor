@@ -5,3 +5,4 @@
 
 # Limitless Dragoon reader indexes and route lists: parsed line by line on the phone, keep LF
 android/app/src/main/resources/**/*.txt text eol=lf
+*.cmd text eol=crlf
