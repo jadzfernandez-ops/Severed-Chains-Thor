@@ -121,9 +121,15 @@ Anything you didn't download is simply skipped.
 - **License:** Severed Chains and the Limitless Dragoon parts are AGPL-3.0. The complete source of this app is [this repository](https://github.com/jadzfernandez-ops/Severed-Chains-Thor) (each release also has it as Source code downloads). If you pass the app on, pass the source on with it.
 - This is a private fan project. It's not connected to Sony Interactive Entertainment or the authors of the projects it builds on, and it comes without warranty.
 
+## Support
+
+If you enjoy this port on your Thor, you can buy me a coffee on Ko-fi:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/jadsonfernandez)
+
 ## Credits
 
 - **Severed Chains:** Legend of Dragoon Modding community.
 - **Limitless Dragoon:** qmqz (repainted art, water, world-map sea, HD menus, frame smoothing).
 - **LOD HD Player:** daemon2007 (HD party models).
-- **Android port with Thor extras:** private build.
+- **Android port with Thor extras:** [jadzfernandez-ops](https://github.com/jadzfernandez-ops/Severed-Chains-Thor).
