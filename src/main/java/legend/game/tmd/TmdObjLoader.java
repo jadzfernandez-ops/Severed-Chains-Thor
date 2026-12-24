@@ -79,7 +79,19 @@ public final class TmdObjLoader {
     return fromObjTable(name, objTable, specialFlags, 0, 0);
   }
 
-  public static MeshObj fromObjTable(final String name, final TmdObjTable1c objTable, final int specialFlags, final int textureWidth, final int textureHeight) {
+  private static final org.apache.logging.log4j.Logger LOGGER = org.apache.logging.log4j.LogManager.getFormatterLogger(TmdObjLoader.class);
+  private static boolean warnedMissingSize;
+
+  public static MeshObj fromObjTable(final String name, final TmdObjTable1c objTable, final int specialFlags, int textureWidth, int textureHeight) {
+    // Remember a 24-bit texture size for lazy rebuilds of shared model data (TmdObjTable1c.getObj); reuse it when not given
+    if(textureWidth > 0 && textureHeight > 0) {
+      objTable.textureWidth = textureWidth;
+      objTable.textureHeight = textureHeight;
+    } else if(objTable.textureWidth > 0 && objTable.textureHeight > 0) {
+      textureWidth = objTable.textureWidth;
+      textureHeight = objTable.textureHeight;
+    }
+
     final TmdObjLoaderMeshes tmdMeshes = getTranslucencySizes(objTable, specialFlags);
 
     // Backface culling is on by default for opaque primitives. LOD sets some untextured primitives to translucent
@@ -239,8 +251,15 @@ public final class TmdObjLoader {
 
             // 24bpp textures use normalized coordinates
             if(bpp == Bpp.BITS_24) {
-              if((textureWidth | textureHeight) == 0) {
-                throw new RuntimeException("24bpp textures must have texture width/height specified");
+              if(textureWidth <= 0 || textureHeight <= 0) {
+                // Upstream stops the game here. A model whose texture size is unknown gets the usual page size instead:
+                // one oddly textured object is better than a crash (seen with repainted townspeople, 2026-12-24)
+                if(!warnedMissingSize) {
+                  warnedMissingSize = true;
+                  LOGGER.warn("24bpp texture without a size for %s; using 256x256", name);
+                }
+                textureWidth = 256;
+                textureHeight = 256;
               }
 
               mesh.vertices[mesh.vertexOffset++] = (float)vertex.u / textureWidth;

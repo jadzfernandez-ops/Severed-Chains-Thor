@@ -77,9 +77,17 @@ public class TmdObjTable1c {
     this.scale_18 = data.readInt(0x18);
   }
 
+  /**
+   * Size of the 24-bit texture this table was last built for (0 = none). Field objects with a texture override (repainted
+   * townspeople) turn their primitives to 24-bit; another actor sharing the same model data may rebuild it lazily here and
+   * needs the same size, or TmdObjLoader stops the game.
+   */
+  public int textureWidth;
+  public int textureHeight;
+
   public Obj getObj() {
     if(this.obj == null) {
-      this.obj = TmdObjLoader.fromObjTable(this.name, this);
+      this.obj = TmdObjLoader.fromObjTable(this.name, this, 0, this.textureWidth, this.textureHeight);
     }
 
     return this.obj;
