@@ -715,6 +715,13 @@ public class RetailSubmap extends Submap {
 
   @Override
   public void prepareSobjModel(final SubmapObject210 sobj) {
+    // An object prepared again (scripted model swap) would otherwise leak its previous override texture
+    // ("Leaked texture: Sobj N texture override" on screen; fix from Limitless Dragoon 506bc97c1)
+    if(sobj.texture != null) {
+      sobj.texture.delete();
+      sobj.texture = null;
+    }
+
     if(this.sobjTextureOverrides.containsKey(sobj.sobjIndex_12e)) {
       sobj.texture = Texture.create("Sobj " + sobj.sobjIndex_12e + " texture override", this.sobjTextureOverrides.get(sobj.sobjIndex_12e));
       final Tim oldTexture = this.pxls.get(sobj.sobjIndex_12e);
