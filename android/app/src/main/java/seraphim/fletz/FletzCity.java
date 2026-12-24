@@ -26,7 +26,6 @@ public final class FletzCity {
                 String path="/city/"+a.id+"/"+(j==0?"bg":j<=10?"fg0"+(j-1):"fg"+(j-1))+".png";
                 try(InputStream in=Art.open(FletzCity.class,"FletzCity",path)) {
                     byte[] png=in.readAllBytes();
-                    var bytes=java.nio.ByteBuffer.allocate(png.length);
                     try {stack[j]=Art.png(path,java.nio.ByteBuffer.wrap(png));}
                     finally {}
                     if(!Art.fits(stack[j],a.w,a.h)) throw new IOException(path);

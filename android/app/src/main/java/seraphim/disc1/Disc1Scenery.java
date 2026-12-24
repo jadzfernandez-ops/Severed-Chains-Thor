@@ -47,7 +47,6 @@ public final class Disc1Scenery {
                 if (entry == null) throw new IOException("Missing " + file);
                 try (var input = zip.getInputStream(entry)) {
                     byte[] png = input.readAllBytes();
-                    var bytes = java.nio.ByteBuffer.allocate(png.length);
                     try {
                         stack[i] = Art.png("disc1/" + area.folder + "/" + file, java.nio.ByteBuffer.wrap(png));
                     } finally {

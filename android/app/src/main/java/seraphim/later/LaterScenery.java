@@ -48,7 +48,6 @@ public final class LaterScenery {
                 if (entry == null) throw new IOException("Missing " + file);
                 try (var input = zip.getInputStream(entry)) {
                     byte[] png = input.readAllBytes();
-                    var bytes = java.nio.ByteBuffer.allocate(png.length);
                     try {
                         stack[i] = Art.png("later/" + area.folder + "/" + file, java.nio.ByteBuffer.wrap(png));
                     } finally {

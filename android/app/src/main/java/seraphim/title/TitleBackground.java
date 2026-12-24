@@ -78,9 +78,8 @@ public final class TitleBackground {
         try (InputStream in = Art.open(TitleBackground.class,"TitleBackground-4K","title.png")) {
             if (in == null) throw new IOException("Missing title.png");
             byte[] png = in.readAllBytes();
-            ByteBuffer bytes = java.nio.ByteBuffer.allocate(png.length);
+            ByteBuffer bytes = java.nio.ByteBuffer.wrap(png);
             try {
-                java.nio.ByteBuffer.wrap(png);
                 return Texture.create("Title Background 4K", builder -> {
                     builder.minFilter(true);
                     builder.magFilter(true);
