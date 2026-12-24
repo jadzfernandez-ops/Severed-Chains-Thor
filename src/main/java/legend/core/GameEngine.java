@@ -457,6 +457,8 @@ public final class GameEngine {
       bootHdCharacters();
     }
 
+    PLATFORM.bootHdScenery();
+
     MOD_ACCESS.loadingComplete();
 
     // Load default bindings for input actions

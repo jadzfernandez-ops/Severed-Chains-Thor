@@ -280,7 +280,7 @@ lod_core.config.anti_aliasing.OFF=Off
 lod_core.config.anti_aliasing.MSAA_2X=2x
 lod_core.config.anti_aliasing.MSAA_4X=4x
 lod_core.config.hd_backgrounds.label=HD Scenery
-lod_core.config.hd_backgrounds.help=Uses the sharper copies made from your discs of the town and dungeon\nbackgrounds, battle arenas and world map ground, where one exists.
+lod_core.config.hd_backgrounds.help=Town and dungeon backgrounds repainted in HD (Limitless Dragoon pack), or the\nsharper copies made from your discs where there is no repainted one. Also the battle\narenas and world map ground. Applies from the next map.
 lod_core.config.hd_characters.label=HD Characters
 lod_core.config.hd_characters.help=Shows the party in the HD models of the LOD HD Player pack, where one exists.
 Takes effect the next time you load a save.

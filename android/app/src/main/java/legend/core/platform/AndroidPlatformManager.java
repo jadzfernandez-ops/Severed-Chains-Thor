@@ -148,6 +148,9 @@ public final class AndroidPlatformManager extends PlatformManager {
     public boolean hasHdCharacters() { return true; }
 
     @Override
+    public void bootHdScenery() { legend.severedchains.android.HdScenery.boot(); }
+
+    @Override
     public void antiAliasingChanged() {
         // The render buffers are made again on the next frame, with the new sample count
         runOnRenderThread(() -> legend.core.GameEngine.RENDERER.updateResolution());

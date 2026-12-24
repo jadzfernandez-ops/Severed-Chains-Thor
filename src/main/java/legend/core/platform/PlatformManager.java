@@ -178,6 +178,9 @@ public abstract class PlatformManager {
   /** Whether the HD party models of the LOD HD Player can be loaded (Android: a pack in hd-characters, started by GameEngine.bootMods) */
   public boolean hasHdCharacters() { return false; }
 
+  /** Starts the readers of repainted HD scenery, if this host has them (Android: Limitless Dragoon's pack in Dragoon4K). Called by GameEngine.bootMods. */
+  public void bootHdScenery() { }
+
   /** Called when the anti-aliasing setting changes */
   public void antiAliasingChanged() { }
 

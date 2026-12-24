@@ -976,40 +976,42 @@ public class RetailSubmap extends Submap {
     this.backgroundRect = Rect4i.bound(rects);
     final IntBuffer empty = DirectBuffers.ints(this.backgroundRect.w * this.backgroundRect.h);
 
-    this.mapPicture = null;
+    // The lower screen's map always gets the original picture, also when a mod supplies the background (repainted HD scenery)
+    final boolean modBackground = event.background != null;
+    this.mapPicture = new int[this.backgroundRect.w * this.backgroundRect.h];
 
-    if(event.background != null) {
+    if(modBackground) {
       this.backgroundTexture = event.background;
     } else {
-      this.mapPicture = new int[this.backgroundRect.w * this.backgroundRect.h];
-
       this.backgroundTexture = Texture.create("Submap background", builder -> {
         builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
         builder.internalFormat(TextureInternalFormat.RGBA_8);
         builder.dataFormat(TextureDataFormat.RGBA);
         builder.dataType(TextureDataType.UBYTE);
       });
+    }
 
-      // Arrange the segments of the background textures into one texture
-      for(int i = 0; i < this.envBackgroundTextureCount_800cb57c; i++) {
-        if(tims[i] != null) {
-          final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[i];
-          final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[i]);
-          final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[i])[0];
+    // Arrange the segments of the background textures into one texture
+    for(int i = 0; i < this.envBackgroundTextureCount_800cb57c; i++) {
+      if(tims[i] != null) {
+        final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[i];
+        final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[i]);
+        final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[i])[0];
 
-          final Rect4i rect = rects[i];
-          final int[] data = texture.applyPalette(palette, new Rect4i(metrics.u_14, metrics.v_15, rect.w, rect.h));
+        final Rect4i rect = rects[i];
+        final int[] data = texture.applyPalette(palette, new Rect4i(metrics.u_14, metrics.v_15, rect.w, rect.h));
 
-          // Set alpha so the fragments don't get culled
-          for(int n = 0; n < data.length; n++) {
-            if(data[n] != 0) {
-              data[n] |= 0xff << 24;
-            }
+        // Set alpha so the fragments don't get culled
+        for(int n = 0; n < data.length; n++) {
+          if(data[n] != 0) {
+            data[n] |= 0xff << 24;
           }
-
-          this.backgroundTexture.data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, TextureDataType.UBYTE, data);
-          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, false);
         }
+
+        if(!modBackground) {
+          this.backgroundTexture.data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, TextureDataType.UBYTE, data);
+        }
+        this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, false);
       }
     }
 
@@ -1019,7 +1021,8 @@ public class RetailSubmap extends Submap {
 
     // Create one texture per foreground and position the foreground in the correct spot
     for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
-      if(this.foregroundTextures[i] == null && tims[this.envBackgroundTextureCount_800cb57c + i] != null) {
+      final boolean modForeground = this.foregroundTextures[i] != null;
+      if(tims[this.envBackgroundTextureCount_800cb57c + i] != null) {
         final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
         final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[this.envBackgroundTextureCount_800cb57c + i]);
         final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[this.envBackgroundTextureCount_800cb57c + i])[0];
@@ -1045,6 +1048,14 @@ public class RetailSubmap extends Submap {
           }
         }
 
+        // The background under these cut-outs is never seen in game and is often filled with a flat key colour
+        this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, true);
+
+        // A mod's foreground stays; its texture is the size of the mod's background
+        if(modForeground) {
+          continue;
+        }
+
         this.foregroundTextures[i] = Texture.create("Submap foreground " + i, builder -> {
           builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
           builder.internalFormat(TextureInternalFormat.RGBA_8);
@@ -1054,16 +1065,11 @@ public class RetailSubmap extends Submap {
 
         this.foregroundTextures[i].data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, TextureDataType.UBYTE, data);
         this.foregroundPlaces[i] = new Rect4i(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h);
-
-        // The background under these cut-outs is never seen in game and is often filled with a flat key colour
-        if(this.mapPicture != null) {
-          this.copyToMapPicture(data, metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, true);
-        }
       }
     }
 
     // Mods that supply their own background keep it; otherwise use HD copies where the pack has them
-    if(this.mapPicture != null) {
+    if(!modBackground) {
       this.applyHdPictures();
     }
 
