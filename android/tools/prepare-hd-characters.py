@@ -37,7 +37,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('zip', type=Path)
     ap.add_argument('out', type=Path)
-    ap.add_argument('--catalog', type=Path, default=repo / 'src/main/resources/legend/game/release/release-catalog-v1.json')
+    beside = Path(__file__).resolve().parent / 'release-catalog-v1.json'  # in the Thor kit zip
+    ap.add_argument('--catalog', type=Path, default=beside if beside.is_file() else repo / 'src/main/resources/legend/game/release/release-catalog-v1.json')
     ap.add_argument('--max-size', type=int, default=2048)
     ap.add_argument('--tar', type=Path)
     a = ap.parse_args()

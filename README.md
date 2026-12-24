@@ -1,3 +1,29 @@
+# Severed Chains for the AYN Thor (Android)
+
+An Android port of [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains), the fan-made rebuild of
+The Legend of Dragoon's engine, made for the AYN Thor and its second screen:
+
+- **lower screen:** map with chests and Stardust, party, battle info, collection, bestiary and skills, plus a Turbo button;
+  the field menu moves down there while it's open;
+- **smoother motion:** battles at 60 fps, fields up to 120 fps (game speed and Addition timing unchanged);
+- **optional HD content** from your own downloads: repainted scenery and townspeople, water and HD menus from
+  [Limitless Dragoon](https://github.com/qmqz/Limitless-Dragoon), and HD party models from
+  [LOD HD Player](https://github.com/daemon2007/LOD-HD-Player).
+
+**No game data is included.** You need your own Legend of Dragoon discs (USA).
+
+**Download:** [latest release](https://github.com/jadzfernandez-ops/Severed-Chains-Thor/releases/latest).
+**Setup guide:** [android/thor-kit/GUIDE.md](android/thor-kit/GUIDE.md).
+
+This is a private fan project, not connected to Sony Interactive Entertainment or the Severed Chains team. Like Severed
+Chains, it is licensed under the [AGPL-3.0](LICENSE). It builds on the Android work of
+[brettsidford-byte/Severed-Chains-Android](https://github.com/brettsidford-byte/Severed-Chains-Android). Building it:
+[android/README.md](android/README.md).
+
+The original Severed Chains README follows.
+
+---
+
 Like what you see? Send me a tip! You can also subscribe to our [YouTube channel](https://www.youtube.com/@legend-of-dragoon).
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/W7W4HFVW9)
