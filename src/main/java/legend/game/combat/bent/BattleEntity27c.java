@@ -5,6 +5,7 @@ import legend.core.gpu.Rect4i;
 import legend.core.gte.MV;
 import legend.core.gte.ModelPart10;
 import legend.core.memory.Method;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.QueuedModelBattleTmd;
 import legend.game.characters.Element;
 import legend.game.characters.ElementSet;
@@ -844,6 +845,11 @@ public abstract class BattleEntity27c extends BattleObject {
   }
 
   @Method(0x800f9e50L)
+  @Override
+  public InterpolationMode getInterpolationMode() {
+    return InterpolationMode.RIGID;
+  }
+
   public void setActiveSpell(final int spellId) {
     final RegistryDelegate<SpellStats0c> spell = REGISTRIES.spells.getEntry(LodMod.id(LodMod.SPELL_IDS[spellId]));
     this.spell_94 = EVENTS.postEvent(new ActiveSpellEvent(this, spell.getId(), spell.get())).spell;

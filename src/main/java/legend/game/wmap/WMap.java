@@ -13,6 +13,7 @@ import legend.core.memory.types.FloatRef;
 import legend.core.memory.types.IntRef;
 import legend.core.platform.input.InputAction;
 import legend.core.renderer.BufferUsage;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.McqBuilder;
 import legend.core.renderer.Obj;
 import legend.core.renderer.PolyBuilder;
@@ -1952,7 +1953,7 @@ public class WMap extends EngineState<WMap> {
       .monochrome(this.modelAndAnimData_800c66a8.mapTextureBrightness_20);
 
     //LAB_800d6b5c
-    this.renderPath();
+    RENDERER.renderInterpolated(this.mapState_800c6798.pathDots, InterpolationMode.NONE, this::renderPath); // Doesn't move
 
     if(this.mapState_800c6798.continent_00 != Continent.ENDINESS_7) {//LAB_800d6b80
       if(this.mapState_800c6798.queenFuryForceMovementMode_d8 == ForcedMovementMode.NONE_0) {// Render map zoom level pyramid thing
@@ -3142,7 +3143,8 @@ public class WMap extends EngineState<WMap> {
     }
 
     //LAB_800e04fc
-    this.renderWmapModel(modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4]);
+    final Model124 model = modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4];
+    RENDERER.renderInterpolated(model, InterpolationMode.RIGID, () -> this.renderWmapModel(model));
     GTE.setBackgroundColour(this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.x, this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.y, this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.z);
     this.handlePlayerMovement();
     this.updatePlayerModelPosition();
@@ -3368,8 +3370,9 @@ public class WMap extends EngineState<WMap> {
 
   @Method(0x800e1740L)
   private void renderDartShadow() {
-    GsGetLw(this.modelAndAnimData_800c66a8.models_0c[this.modelAndAnimData_800c66a8.modelIndex_1e4].coord2_14, this.modelAndAnimData_800c66a8.shadowTransforms);
-    RENDERER.queueModel(this.modelAndAnimData_800c66a8.shadowObj, this.modelAndAnimData_800c66a8.shadowTransforms, QueuedModelStandard.class);
+    final Model124 model = this.modelAndAnimData_800c66a8.models_0c[this.modelAndAnimData_800c66a8.modelIndex_1e4];
+    GsGetLw(model.coord2_14, this.modelAndAnimData_800c66a8.shadowTransforms);
+    RENDERER.renderInterpolated(model, InterpolationMode.RIGID, () -> RENDERER.queueModel(this.modelAndAnimData_800c66a8.shadowObj, this.modelAndAnimData_800c66a8.shadowTransforms, QueuedModelStandard.class));
   }
 
   @Method(0x800e1ac4L)
@@ -5804,6 +5807,7 @@ public class WMap extends EngineState<WMap> {
                   cloud.transforms.scaling(sx1 - sx0, sy2 - sy0, 1.0f);
                   cloud.transforms.transfer.set(GPU.getOffsetX() + sx0, GPU.getOffsetY() + sy0, cloud.queueZ);
                   RENDERER.queueOrthoModel(modelAndAnimData.atmosphericEffectSprites[i % 3], cloud.transforms, QueuedModelStandard.class)
+                    .interpolationKey(cloud)
                     .monochrome(i < 12 ? cloud.brightness_5c : cloud.brightness_5c / 3.0f);
                 }
               }
@@ -5930,6 +5934,7 @@ public class WMap extends EngineState<WMap> {
                 snowflake.transforms.scaling(sx1 - sx0, sy2 - sy0, 1.0f);
                 snowflake.transforms.transfer.set(GPU.getOffsetX() + sx0, GPU.getOffsetY() + sy0, 556.0f);
                 RENDERER.queueOrthoModel(modelAndAnimData.atmosphericEffectSprites[index], snowflake.transforms, QueuedModelStandard.class)
+                  .interpolationKey(snowflake)
                   .monochrome(snowflake.brightness_5c);
               }
             }
@@ -5978,7 +5983,7 @@ public class WMap extends EngineState<WMap> {
           this.atmosphericEffectStage_800c66a4 = 3;
         } else {
           //LAB_800edb5c
-          this.atmosphericEffectRenderers_800f65b0[this.currentWmapEffect_800f6598].run();
+          RENDERER.renderInterpolated(this, InterpolationMode.INDIVIDUAL, this.atmosphericEffectRenderers_800f65b0[this.currentWmapEffect_800f6598]);
         }
       }
 
@@ -5986,7 +5991,7 @@ public class WMap extends EngineState<WMap> {
     }
 
     //LAB_800edba4
-    this.renderSmoke();
+    RENDERER.renderInterpolated(this, InterpolationMode.INDIVIDUAL, this::renderSmoke);
 
     //LAB_800edbac
   }
@@ -6157,6 +6162,7 @@ public class WMap extends EngineState<WMap> {
                   smoke.transforms.scaling(transformedSize);
                   smoke.transforms.transfer.set(GPU.getOffsetX() + sx0, GPU.getOffsetY() + sy0, z * 4.0f);
                   RENDERER.queueOrthoModel(smoke.objs[index], smoke.transforms, QueuedModelStandard.class)
+                    .interpolationKey(smoke)
                     .monochrome((0x80 - smoke.scaleAndColourFade_50) / 255.0f);
 
                   smoke.scaleAndColourFade_50 += 1.0f / (3.0f / vsyncMode_8007a3b8);

@@ -286,6 +286,15 @@ lod_core.config.hd_characters.help=Shows the party in the HD models of the LOD H
 Takes effect the next time you load a save.
 lod_core.config.battery_saver.label=Battery Saver
 lod_core.config.battery_saver.help=Draws the game at 720p without anti-aliasing or Scene Look\nso the battery lasts longer. Resolution, Anti-Aliasing and Scene Look\nare kept for when you turn it off.
+lod_core.config.smooth_battles.label=Battle Frame Rate
+lod_core.config.smooth_battles.help=How smooth battles look. 20 FPS is the original.\nAttack timing, additions and game speed stay the same.\nOnly at normal speed (not with Turbo). Capped at what the screen can show.
+lod_core.config.smooth_battles.FPS_20=20 FPS (Original)
+lod_core.config.smooth_battles.FPS_60=60 FPS
+lod_core.config.smooth_battles.FPS_120=120 FPS
+lod_core.config.field_frame_rate.label=Field Frame Rate
+lod_core.config.field_frame_rate.help=How smooth towns, the world map, the title screen and credits look.\nMovement and game speed stay the same. Menus are not affected.\nOnly at normal speed (not with Turbo). Capped at what the screen can show.
+lod_core.config.field_frame_rate.ORIGINAL=Original
+lod_core.config.field_frame_rate.FPS_120=120 FPS
 lod_core.config.resolution.label=Resolution
 lod_core.config.resolution.help=Native is generally recommended and will render at the exact size of the game window.\nUsing higher resolutions than your window size may improve image quality by anti-aliasing (SSAA).
 lod_core.config.resolution.ORIGINAL=240p (original)

@@ -16,6 +16,7 @@ import legend.core.memory.Method;
 import legend.core.platform.input.InputAction;
 import legend.core.renderer.BufferUsage;
 import legend.core.renderer.DepthComparator;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Obj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QuadBuilder;
@@ -3657,11 +3658,13 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e4708L)
   private void renderSubmap() {
     this.submap.preDraw();
-    this.attachedSobjEffect.renderAttachedSobjEffects(this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
-    this.renderSubmapOverlays();
-    this.handleAndRenderSubmapEffects();
-    applyModelRotationAndScale(this.playerModel_800c6748);
-    this.submap.draw();
+    RENDERER.renderInterpolated(this, InterpolationMode.SCROLLING, () -> {
+      this.attachedSobjEffect.renderAttachedSobjEffects(this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
+      this.renderSubmapOverlays();
+      this.handleAndRenderSubmapEffects();
+      applyModelRotationAndScale(this.playerModel_800c6748);
+      this.submap.draw();
+    });
   }
 
   /**
@@ -3677,7 +3680,9 @@ public class SMap extends EngineState<SMap> {
     final float sx = GTE.getScreenX(2);
     final float sy = GTE.getScreenY(2);
 
-    this.mapIndicator.renderAlertIndicator(GPU.getOffsetX() + this.alertIndicatorMetrics_800f64b0.x0_00 + sx, GPU.getOffsetY() + this.alertIndicatorMetrics_800f64b0.y0_04 + sy, 37, this.alertIndicatorMetrics_800f64b0.u0_08, this.alertIndicatorMetrics_800f64b0.v0_0c);
+    RENDERER.renderInterpolated(parent, InterpolationMode.SCROLLING, () ->
+      this.mapIndicator.renderAlertIndicator(GPU.getOffsetX() + this.alertIndicatorMetrics_800f64b0.x0_00 + sx, GPU.getOffsetY() + this.alertIndicatorMetrics_800f64b0.y0_04 + sy, 37, this.alertIndicatorMetrics_800f64b0.u0_08, this.alertIndicatorMetrics_800f64b0.v0_0c)
+    );
   }
 
   @Method(0x800e49f0L)
@@ -3828,7 +3833,8 @@ public class SMap extends EngineState<SMap> {
     }
 
     //LAB_800e5234
-    this.submap.drawEnv(matrices);
+    RENDERER.interpolateScroll(this.submap, this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
+    RENDERER.renderInterpolated(this.submap, InterpolationMode.SCROLLING, () -> this.submap.drawEnv(matrices));
     this.renderCollisionDebug();
   }
 

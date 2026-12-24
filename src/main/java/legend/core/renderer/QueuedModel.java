@@ -42,6 +42,15 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
   DepthComparator opaqueDepthComparator;
   DepthComparator translucentDepthComparator;
 
+  // Note: mods copy these reflectively, so they can't be final
+  /** What this model belongs to, used to recognise it when it's queued again next tick */
+  @Nullable
+  Object interpolationOwner;
+  /** Which of the owner's models this is, if it has several that use the same {@link Obj} */
+  @Nullable
+  Object interpolationKey;
+  InterpolationMode interpolationMode = InterpolationMode.INDIVIDUAL;
+
   public QueuedModel(final RenderBatch batch, final Shader<Options> shader, final Options shaderOptions) {
     this.batch = batch;
     this.shader = shader;
@@ -153,6 +162,13 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     return (T)this;
   }
 
+  /** Identifies this model among others from the same owner so that its motion can be smoothed, see {@link InterpolationMode} */
+  public T interpolationKey(final Object key) {
+    this.interpolationKey = key;
+    //noinspection unchecked
+    return (T)this;
+  }
+
   void acquire(final Obj obj, final int sequence, final MV transforms) {
     this.transforms.set(transforms).setTranslation(transforms.transfer);
     this.acquire(obj, sequence);
@@ -178,6 +194,31 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.worldScissor.set(this.batch.engine.scissorStack.top());
     this.opaqueDepthComparator = DepthComparator.LESS;
     this.translucentDepthComparator = DepthComparator.LESS_THAN_OR_EQUAL;
+    this.interpolationOwner = null;
+    this.interpolationKey = null;
+    this.interpolationMode = InterpolationMode.INDIVIDUAL;
+  }
+
+  /** The model-space light direction, or null if this model isn't lit */
+  @Nullable
+  Matrix4f getLightDirection() {
+    return null;
+  }
+
+  /** Number of values returned by {@link #getValues} */
+  int getValueCount() {
+    return 3;
+  }
+
+  /** Gets everything that can be faded between ticks */
+  void getValues(final float[] out) {
+    out[0] = this.colour.x;
+    out[1] = this.colour.y;
+    out[2] = this.colour.z;
+  }
+
+  void setValues(final float[] values) {
+    this.colour.set(values[0], values[1], values[2]);
   }
 
   void setTransforms(final MV transforms) {

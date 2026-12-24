@@ -94,6 +94,35 @@ public class QueuedModelBattleTmd extends QueuedModel<ShaderOptionsBattleTmd, Qu
   }
 
   @Override
+  int getValueCount() {
+    return 18;
+  }
+
+  @Override
+  void getValues(final float[] out) {
+    super.getValues(out);
+    this.lightColour.get(out, 3);
+    out[12] = this.backgroundColour.x;
+    out[13] = this.backgroundColour.y;
+    out[14] = this.backgroundColour.z;
+    out[15] = this.battleColour.x;
+    out[16] = this.battleColour.y;
+    out[17] = this.battleColour.z;
+  }
+
+  @Override
+  void setValues(final float[] values) {
+    super.setValues(values);
+    this.lightColour.set(
+      values[3], values[4], values[5],
+      values[6], values[7], values[8],
+      values[9], values[10], values[11]
+    );
+    this.backgroundColour.set(values[12], values[13], values[14], this.backgroundColour.w);
+    this.battleColour.set(values[15], values[16], values[17]);
+  }
+
+  @Override
   void setTransforms(final MV transforms) {
     super.setTransforms(transforms);
     this.lightTransforms.set(this.transforms);
@@ -145,6 +174,12 @@ public class QueuedModelBattleTmd extends QueuedModel<ShaderOptionsBattleTmd, Qu
     }
 
     return super.shouldRender(translucency, layer) || (this.ctmdFlags & 0x2) != 0 && translucency != null && this.tmdTranslucency == translucency.ordinal();
+  }
+
+  @Override
+  @Nullable
+  Matrix4f getLightDirection() {
+    return this.lightUsed ? this.lightDirection : null;
   }
 
   @Override

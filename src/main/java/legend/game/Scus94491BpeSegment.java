@@ -9,6 +9,12 @@ import legend.core.memory.types.IntRef;
 import legend.core.platform.input.InputKey;
 import legend.core.platform.input.InputMod;
 import legend.game.combat.Battle;
+import legend.game.credits.Credits;
+import legend.game.inventory.WhichMenu;
+import legend.game.modding.coremod.CoreMod;
+import legend.game.submap.SMap;
+import legend.game.title.Ttle;
+import legend.game.wmap.WMap;
 import legend.game.combat.environment.BattlePreloadedEntities_18cb0;
 import legend.game.inventory.Equipment;
 import legend.game.inventory.Item;
@@ -57,7 +63,9 @@ import static legend.core.GameEngine.bootMods;
 import static legend.game.DrgnFiles.drgnBinIndex_800bc058;
 import static legend.game.DrgnFiles.loadDrgnDir;
 import static legend.game.EngineStates.FUN_80020ed8;
+import static legend.core.GameEngine.CONFIG;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
+import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.EngineStates.loadQueuedOverlay;
 import static legend.game.FullScreenEffects.handleFullScreenEffects;
 import static legend.game.Graphics.InitGeom;
@@ -149,8 +157,17 @@ public final class Scus94491BpeSegment {
     }
 
     final int frames = Math.max(1, vsyncMode_8007a3b8);
-    final int hz = 60 / frames * Config.getGameSpeedMultiplier();
-    RENDERER.window().setFpsLimit(hz);
+    final int hz = Math.max(1, 60 / frames) * Math.max(1, Config.getGameSpeedMultiplier());
+    // The game always runs at hz, but it can be drawn several times per tick for a higher frame rate (Battle/Field Frame Rate options)
+    final int framesPerTick;
+    if(shouldInterpolateField()) {
+      framesPerTick = Math.max(1, Math.min(CONFIG.getConfig(CoreMod.FIELD_FRAME_RATE_CONFIG.get()).fps, RENDERER.window().getRefreshRateLimit()) / hz);
+      RENDERER.interpolateFieldTick(framesPerTick, hz * framesPerTick);
+    } else {
+      framesPerTick = shouldInterpolateBattle() ? Math.max(1, Math.min(CONFIG.getConfig(CoreMod.SMOOTH_BATTLES_CONFIG.get()).fps, RENDERER.window().getRefreshRateLimit()) / hz) : 1;
+      RENDERER.interpolateTick(framesPerTick, hz * framesPerTick);
+    }
+    RENDERER.window().setFpsLimit(hz * framesPerTick, framesPerTick);
     PLATFORM.setInputTickRate(hz);
 
     loadQueuedOverlay();
@@ -196,6 +213,36 @@ public final class Scus94491BpeSegment {
     GPU.endFrame();
 
     DISCORD.tick();
+  }
+
+  /** Battery Saver keeps the original frame rates */
+  private static boolean batterySaver() {
+    return CoreMod.BATTERY_SAVER_CONFIG.isValid() && Boolean.TRUE.equals(CONFIG.getConfig(CoreMod.BATTERY_SAVER_CONFIG.get()));
+  }
+
+  private static boolean shouldInterpolateBattle() {
+    return
+      currentEngineState_8004dd04 instanceof Battle &&
+      Config.getGameSpeedMultiplier() == 1 &&
+      RENDERER.canInterpolate() &&
+      CoreMod.SMOOTH_BATTLES_CONFIG.isValid() &&
+      !batterySaver();
+  }
+
+  /** Menus don't have anything to blend, drawing them more often would be a waste */
+  private static boolean shouldInterpolateField() {
+    return
+      (
+        currentEngineState_8004dd04 instanceof SMap ||
+        currentEngineState_8004dd04 instanceof WMap ||
+        currentEngineState_8004dd04 instanceof Ttle ||
+        currentEngineState_8004dd04 instanceof Credits
+      ) &&
+      whichMenu_800bdc38 == WhichMenu.NONE_0 &&
+      Config.getGameSpeedMultiplier() == 1 &&
+      RENDERER.canInterpolateField() &&
+      CoreMod.FIELD_FRAME_RATE_CONFIG.isValid() &&
+      !batterySaver();
   }
 
   public static void bindRendererEvents() {

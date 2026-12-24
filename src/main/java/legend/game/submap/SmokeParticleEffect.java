@@ -335,6 +335,7 @@ public class SmokeParticleEffect {
         this.transforms.scaling(inst.size_28, inst.size_28, 1.0f);
         this.transforms.transfer.set(GPU.getOffsetX() + x, GPU.getOffsetY() + y, inst.z_34 * 4);
         RENDERER.queueOrthoModel(this.particle, this.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .monochrome(brightness);
 
         inst.tick_02++;
@@ -428,6 +429,7 @@ public class SmokeParticleEffect {
         this.transforms.scaling(inst.size_28, inst.size_28, 1.0f);
         this.transforms.transfer.set(GPU.getOffsetX() + x, GPU.getOffsetY() + y, 160.0f);
         RENDERER.queueOrthoModel(this.particle, this.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .monochrome(inst.brightness_30);
 
         inst.tick_02++;

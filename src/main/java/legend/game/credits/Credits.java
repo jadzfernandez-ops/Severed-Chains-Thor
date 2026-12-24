@@ -6,6 +6,7 @@ import legend.core.gpu.Bpp;
 import legend.core.gpu.Rect4i;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Obj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QuadBuilder;
@@ -687,9 +688,10 @@ public class Credits extends EngineState<Credits> {
   private void renderQuad(final CreditData1c credit, final float x, final float y) {
     this.transforms.identity();
     this.transforms.transfer.set(GPU.getOffsetX() + x, GPU.getOffsetY() +  y, (orderingTableSize_1f8003c8 - 3) * 4.0f);
-    RENDERER.queueOrthoModel(this.credits, this.transforms, QueuedModelStandard.class)
+    RENDERER.renderInterpolated(credit, InterpolationMode.INDIVIDUAL, () -> RENDERER.queueOrthoModel(this.credits, this.transforms, QueuedModelStandard.class)
       .vertices(credit.index * 4, 4)
-      .colour(credit.colour_00);
+      .colour(credit.colour_00)
+    );
   }
 
   @Method(0x800eae6cL)

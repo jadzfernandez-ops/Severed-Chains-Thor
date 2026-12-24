@@ -8059,6 +8059,9 @@ public class Battle extends EngineState<Battle> {
     int s0 = v0[a2 + 1];
     a2 += 2;
 
+    // Slow scrolling only moves every few ticks
+    final int ticks = s0 > 0 && s0 < 16 ? s0 : 1;
+
     //LAB_800ebdf0
     if((s0 & 0xf) != 0 && (struct._622[index] & 0xf) != 0) {
       struct._622[index]--;
@@ -8090,6 +8093,10 @@ public class Battle extends EngineState<Battle> {
     if(s0 != 0) {
       final int s1 = s0 / 16;
       final int s4 = h - s1;
+
+      if(s1 != 0) {
+        RENDERER.interpolateTextureScroll(x, y, w, h, t1 == 0 ? s1 : -s1, ticks);
+      }
 
       final int s6;
       if(t1 == 0) {

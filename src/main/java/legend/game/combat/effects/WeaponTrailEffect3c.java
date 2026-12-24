@@ -188,6 +188,7 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
         }
 
         final Obj obj = builder.build();
+        obj.growing = true;
         obj.delete(); // mark for deletion at end of frame
 
         //LAB_800ce138

@@ -112,8 +112,70 @@ public final class AndroidWindow extends Window {
     @Override public void useNormalCursor() { }
     @Override public void usePointerCursor() { }
     @Override public void setWindowIcon(final Path path) { }
-    @Override public void setFpsLimit(final int limit) { renderAction.setExpectedFps(limit); }
+    @Override public void setFpsLimit(final int limit) { this.setFpsLimit(limit, 1); }
     @Override public int getFpsLimit() { return renderAction.getExpectedFps(); }
+
+    /** Battle/Field Frame Rate: {@code framesPerTick} frames are drawn for each game tick, the ones in between are dropped when late */
+    @Override
+    public void setFpsLimit(final int limit, final int framesPerTick) {
+        renderAction.setExpectedFps(limit);
+        renderAction.setMaxLateTicks(framesPerTick * 2);
+        this.requestSurfaceFrameRate(limit);
+    }
+
+    @Override
+    public boolean skipLateFrame() {
+        return renderAction.skipLateTick();
+    }
+
+    @Override
+    public int getRefreshRateLimit() {
+        if(this.maxRefreshRate == 0) {
+            this.maxRefreshRate = maxRefreshRate(this.surface);
+            android.util.Log.i("SeveredChains", "Main screen refresh rates up to " + this.maxRefreshRate + " Hz");
+        }
+        return this.maxRefreshRate;
+    }
+
+    private int maxRefreshRate;
+    private int requestedSurfaceRate = -1;
+
+    /** Highest refresh rate of the screen at its current resolution, or 60 if it can't be read */
+    private static int maxRefreshRate(final android.view.View view) {
+        try {
+            final android.view.Display display = view.getDisplay() != null ? view.getDisplay()
+                : ((android.view.WindowManager)view.getContext().getSystemService(android.content.Context.WINDOW_SERVICE)).getDefaultDisplay();
+            final android.view.Display.Mode current = display.getMode();
+            float best = current.getRefreshRate();
+            for(final android.view.Display.Mode mode : display.getSupportedModes()) {
+                if(mode.getPhysicalWidth() == current.getPhysicalWidth() && mode.getPhysicalHeight() == current.getPhysicalHeight()) {
+                    best = Math.max(best, mode.getRefreshRate());
+                }
+            }
+            return Math.max(30, Math.round(best));
+        } catch(final RuntimeException e) {
+            return 60;
+        }
+    }
+
+    /** Asks for a faster screen mode while more than 60 frames a second are drawn, and leaves the choice to Android otherwise */
+    private void requestSurfaceFrameRate(final int limit) {
+        final int rate = limit > 60 ? limit : 0;
+        if(rate == this.requestedSurfaceRate || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            return;
+        }
+        this.requestedSurfaceRate = rate;
+        surface.post(() -> {
+            try {
+                final android.view.Surface target = surface.getHolder().getSurface();
+                if(target != null && target.isValid()) {
+                    target.setFrameRate(rate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                }
+            } catch(final RuntimeException e) {
+                android.util.Log.w("SeveredChains", "Screen frame rate request failed", e);
+            }
+        });
+    }
 
     long nanosUntilNextRender() {
         return renderAction.nanosUntilNextRun();
@@ -121,7 +183,11 @@ public final class AndroidWindow extends Window {
 
     private void draw() {
         events().onDraw();
-        manager.clearPressed();
+
+        // Presses have to stick around until the game has had a chance to see them
+        if(!legend.core.GameEngine.RENDERER.isInterpolatedFrame()) {
+            manager.clearPressed();
+        }
     }
 
     void surfaceChanged(final int width, final int height) {

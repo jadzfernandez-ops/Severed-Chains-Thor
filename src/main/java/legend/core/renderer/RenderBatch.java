@@ -217,7 +217,7 @@ public class RenderBatch {
 
   private final Matrix4f temp = new Matrix4f();
 
-  private static boolean shouldSnap() {
+  static boolean shouldSnap() {
     return CONFIG.getConfig(CoreMod.SHADER_ENABLE_CRT_CONFIG.get()) && CONFIG.getConfig(CoreMod.SHADER_PIXELATE_CONFIG.get()) != legend.core.renderer.PixelateMode.NONE;
   }
 

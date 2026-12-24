@@ -487,7 +487,12 @@ public final class SecondScreen {
             }
         }
 
-        this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
+        // With Battle/Field Frame Rate above the original, frames in between game ticks only repeat the last tick: counters and
+        // sampling go by ticks so their timing stays the same
+        final boolean newTick = !RENDERER.isInterpolatedFrame();
+        if(newTick) {
+            this.sceneFrames = inScene() ? this.sceneFrames + 1 : 0;
+        }
         final boolean sceneTurbo = this.showing && this.sceneFrames > SCENE_TURBO_FRAMES && cutsceneTurboEnabled() && !Fmv.isPlaying;
         // Paused while a field menu is open: the menu covers the button on the lower screen
         this.applyTurbo((this.showing && this.turboTapped || sceneTurbo) && !fieldMenuOpen());
@@ -549,6 +554,10 @@ public final class SecondScreen {
             this.menuActive = menu;
             this.lastMenuShownOnUi = menu;
             this.postMenuShown(menu);
+        }
+
+        if(!newTick) {
+            return;
         }
 
         // Battles: party and enemy panel instead of the map

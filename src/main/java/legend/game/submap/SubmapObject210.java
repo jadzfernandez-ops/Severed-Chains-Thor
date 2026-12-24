@@ -1,5 +1,6 @@
 package legend.game.submap;
 
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Texture;
 import legend.game.scripting.ScriptedObject;
 import legend.game.types.Model124;
@@ -164,6 +165,11 @@ public class SubmapObject210 implements ScriptedObject {
   @Override
   public String toString() {
     return this.model_00.toString();
+  }
+
+  @Override
+  public InterpolationMode getInterpolationMode() {
+    return InterpolationMode.RIGID;
   }
 
   @Override

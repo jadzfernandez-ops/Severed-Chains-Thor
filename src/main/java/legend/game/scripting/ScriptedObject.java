@@ -3,6 +3,7 @@ package legend.game.scripting;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.Transformations;
 import legend.core.gte.MV;
+import legend.core.renderer.InterpolationMode;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.TextColour;
 import org.joml.Vector2f;
@@ -28,6 +29,11 @@ public interface ScriptedObject {
     Transformations.toScreenspace(this.getPosition(), new MV(), viewspace);
     renderScriptDebug(viewspace, this.getColour());
     renderScriptDebugText(state, viewspace.x + GPU.getOffsetX() - 9.0f, viewspace.y + GPU.getOffsetY() - 9.0f);
+  }
+
+  /** How this object's motion is smoothed when rendering at a higher frame rate than the game ticks */
+  default InterpolationMode getInterpolationMode() {
+    return InterpolationMode.INDIVIDUAL;
   }
 
   static void renderScriptDebug(final Vector2f viewspace, final Vector3i colour) {

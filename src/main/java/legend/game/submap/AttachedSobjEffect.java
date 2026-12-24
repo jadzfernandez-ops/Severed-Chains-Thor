@@ -365,6 +365,7 @@ public class AttachedSobjEffect {
         GsGetLw(this.tmdDustModel_800d4d40.modelParts_00[0].coord2_04, inst.transforms);
 
         RENDERER.queueModel(this.tmdDust, inst.transforms, QueuedModelTmd.class)
+          .interpolationKey(inst)
           .screenspaceOffset(GPU.getOffsetX() + GTE.getScreenOffsetX() - 184, GPU.getOffsetY() + GTE.getScreenOffsetY() - 120)
           .depthOffset(this.tmdDustModel_800d4d40.zOffset_a0)
           .usePs1Depth(this.tmdDustModel_800d4d40.usePs1Depth)
@@ -398,6 +399,7 @@ public class AttachedSobjEffect {
         }
 
         RENDERER.queueModel(this.footprints, inst.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .vertices(inst.textureIndex_02 * 4, 4)
           .monochrome(inst.brightness_48)
           .screenspaceOffset(GPU.getOffsetX() + GTE.getScreenOffsetX() - 184, GPU.getOffsetY() + GTE.getScreenOffsetY() - 120);
@@ -431,6 +433,7 @@ public class AttachedSobjEffect {
         inst.transforms.scaling(inst.size_08);
         inst.transforms.transfer.set(GPU.getOffsetX() + screenOffsetX - inst.x_18 + inst.sxy0_20.x, GPU.getOffsetY() + screenOffsetY - inst.y_1c + inst.sxy0_20.y, inst.z_4c * 4.0f);
         RENDERER.queueOrthoModel(this.quadDust, inst.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .monochrome(inst.brightness_48);
         inst.tick_04++;
       } else {

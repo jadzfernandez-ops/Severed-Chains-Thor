@@ -30,6 +30,8 @@ public final class AndroidGlesMesh implements Mesh {
     private boolean translucent;
     private Translucency translucencyMode;
     private boolean deleted;
+    /** Floats per vertex, needed to blend vertices between ticks (see FrameInterpolator) */
+    private int stride;
 
     private AndroidGlesMesh(final int vao, final int vbo, final int ebo, final int indexCount) {
         this(vao, vbo, ebo, indexCount, false);
@@ -365,6 +367,7 @@ public final class AndroidGlesMesh implements Mesh {
 
     @Override
     public void attribute(final int index, final long offset, final int size, final int stride) {
+        this.stride = stride;
         final long byteOffset = offset * Float.BYTES;
         final long byteStride = (long) stride * Float.BYTES;
         if (offset < 0 || byteOffset > Integer.MAX_VALUE || byteStride > Integer.MAX_VALUE) {
@@ -398,6 +401,11 @@ public final class AndroidGlesMesh implements Mesh {
     @Override
     public float[] vertices() {
         return vertexData;
+    }
+
+    @Override
+    public int stride() {
+        return stride;
     }
 
     @Override

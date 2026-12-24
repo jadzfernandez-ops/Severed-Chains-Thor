@@ -56,6 +56,23 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
   }
 
   @Override
+  int getValueCount() {
+    return 4;
+  }
+
+  @Override
+  void getValues(final float[] out) {
+    super.getValues(out);
+    out[3] = this.alpha;
+  }
+
+  @Override
+  void setValues(final float[] values) {
+    super.setValues(values);
+    this.alpha = values[3];
+  }
+
+  @Override
   public boolean hasTranslucency() {
     return super.hasTranslucency() || this.hasTranslucencyOverride;
   }
@@ -105,6 +122,12 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
   @Override
   public void setLightTransforms(MV light) {
     this.lightTransforms.set(light).setTranslation(light.transfer);
+  }
+
+  @Override
+  @Nullable
+  Matrix4f getLightDirection() {
+    return this.lightUsed ? this.lightDirection : null;
   }
 
   @Override

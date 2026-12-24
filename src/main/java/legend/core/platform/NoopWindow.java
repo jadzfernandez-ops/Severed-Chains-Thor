@@ -6,6 +6,8 @@ import legend.core.renderer.noop.NoopApi;
 
 import java.nio.file.Path;
 
+import static legend.core.GameEngine.RENDERER;
+
 public class NoopWindow extends Window {
   private final PlatformManager manager;
 
@@ -135,7 +137,13 @@ public class NoopWindow extends Window {
 
   @Override
   public void setFpsLimit(final int limit) {
+    this.setFpsLimit(limit, 1);
+  }
+
+  @Override
+  public void setFpsLimit(final int limit, final int framesPerTick) {
     this.render.setExpectedFps(limit);
+    this.render.setMaxLateTicks(framesPerTick * 2);
   }
 
   @Override
@@ -143,8 +151,17 @@ public class NoopWindow extends Window {
     return this.render.getExpectedFps();
   }
 
+  @Override
+  public boolean skipLateFrame() {
+    return this.render.skipLateTick();
+  }
+
   private void tick() {
     this.events().onDraw();
-    this.manager.clearPressed();
+
+    // Presses have to stick around until the game has had a chance to see them
+    if(!RENDERER.isInterpolatedFrame()) {
+      this.manager.clearPressed();
+    }
   }
 }

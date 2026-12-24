@@ -19,6 +19,8 @@ public abstract class Obj {
   protected boolean deleted;
   /** This Obj won't be deleted on state transition */
   public boolean persistent;
+  /** This Obj is rebuilt every tick with more vertices added to its end, see {@link FrameInterpolator} */
+  public boolean growing;
 
   public static void setShouldLog(final boolean shouldLog) {
     Obj.shouldLog = shouldLog;

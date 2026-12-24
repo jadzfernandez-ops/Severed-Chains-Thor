@@ -1,6 +1,7 @@
 package legend.game.combat.effects;
 
 import legend.core.memory.Method;
+import legend.core.renderer.InterpolationMode;
 import legend.game.combat.Battle;
 import legend.game.combat.types.BattleObject;
 import legend.game.scripting.ScriptState;
@@ -76,6 +77,12 @@ public class EffectManagerData6c<T extends EffectManagerParams<T>> extends Battl
   @Override
   public Vector3i getColour() {
     return this.params_10.colour_1c;
+  }
+
+  @Override
+  public InterpolationMode getInterpolationMode() {
+    // The addition overlay has to match the actual timing window
+    return this.effect_44 instanceof AdditionOverlaysEffect44 ? InterpolationMode.NONE : InterpolationMode.INDIVIDUAL;
   }
 
   public boolean hasAttachment(final int id) {

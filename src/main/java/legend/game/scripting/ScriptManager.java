@@ -4,6 +4,7 @@ import com.opencsv.exceptions.CsvException;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import legend.core.QueuePool;
+import legend.core.renderer.InterpolationMode;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import static legend.core.GameEngine.RENDERER;
 import static legend.core.GameEngine.SCRIPTS;
 import static legend.core.IoHelper.intsToBytes;
 import static legend.game.scripting.ScriptState.FLAG_1_0000;
@@ -430,7 +432,8 @@ public class ScriptManager {
       // isScriptFrame - some effects allocate other effects and expect them to tick/render once they finish (#1530)
       if(scriptState != null && (scriptState.hasExecuted() || isScriptFrame)) {
         try {
-          scriptState.render();
+          final InterpolationMode mode = scriptState.innerStruct_00 != null ? scriptState.innerStruct_00.getInterpolationMode() : InterpolationMode.INDIVIDUAL;
+          RENDERER.renderInterpolated(scriptState, mode, scriptState::render);
         } catch(final Throwable t) {
           scriptState.dump();
 

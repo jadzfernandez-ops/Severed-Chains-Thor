@@ -104,6 +104,38 @@ vec3 hdTexel(vec2 tpage, vec2 clut, int bpp, vec2 uvf, uint pixel, int p, vec3 o
 
 layout(location = 0) out vec4 outColour;
 
+// Smooth battle stage scrolling between ticks (from Limitless Dragoon). Only the last vectors of the CLUT animations are used here: the first
+// of those is the number of textures being scrolled in VRAM, the rest are their position, size (packed into one number) and how many rows
+// they still have to go before they get to where they are now.
+layout(std140) uniform clutAnimation {
+  vec4[1024] clutAnimations;
+};
+
+const int TEXTURE_SCROLLS = 1013;
+
+vec2 textureScroll(const vec2 texel) {
+  int count = int(clutAnimations[TEXTURE_SCROLLS].x);
+
+  if(vertBpp <= 1) {
+    vec2 pos = vec2(vertTpage.x + texel.x * widthMultiplier, vertTpage.y + texel.y);
+
+    for(int i = 1; i <= count; i++) {
+      vec4 scroll = clutAnimations[TEXTURE_SCROLLS + i];
+      vec2 size = vec2(floor(scroll.z / 1024.0), mod(scroll.z, 1024.0));
+
+      if(all(greaterThanEqual(pos, scroll.xy)) && all(lessThan(pos, scroll.xy + size))) {
+        // The region wraps around
+        return vec2(0.0, scroll.y + mod(pos.y - scroll.y + scroll.w, size.y) - pos.y);
+      }
+    }
+  }
+
+  return vec2(0.0);
+}
+
+// Applies to everything that's offset below, including the HD lookups
+#define uvOffset (uvOffset + textureScroll(vertUv))
+
 void main() {
   // Older Intel iGPUs are buggy and don't implement scissoring properly, causing the Shirley fight to lock up when
   // she transforms into another character. This is a workaround and reimplements scissoring at the shader level.

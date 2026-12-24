@@ -8,6 +8,12 @@ public interface Mesh {
   void draw(int start, int count);
 
   float[] vertices();
+
+  /** Number of floats per vertex, or 0 if unknown */
+  default int stride() {
+    return 0;
+  }
+
   boolean textured();
   boolean translucent();
   Translucency translucencyMode();

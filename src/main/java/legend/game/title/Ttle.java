@@ -20,6 +20,7 @@ import legend.core.platform.Window;
 import legend.core.platform.WindowEvents;
 import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputCodepoints;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
@@ -1304,11 +1305,12 @@ public class Ttle extends EngineState<Ttle> {
 
     //LAB_800cb0ec
     //LAB_800cb100
-    RENDERER
+    RENDERER.renderInterpolated(this, InterpolationMode.INDIVIDUAL, () -> RENDERER
       .queueOrthoModel(this.backgroundObj, QueuedModelStandard.class)
       .texture(this.backgroundTex)
       .screenspaceOffset(0.0f, this.backgroundScrollAmount)
-      .monochrome(this.backgroundFadeInAmount);
+      .monochrome(this.backgroundFadeInAmount)
+    );
 
     //LAB_800cb370
     this.backgroundScrollAmount++;
