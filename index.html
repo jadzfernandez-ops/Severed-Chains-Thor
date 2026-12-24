@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Severed Chains on the AYN Thor: setup guide</title>
+<style>
+  :root {
+    --bg: #f6f3ee;
+    --paper: #ffffff;
+    --ink: #1d1b19;
+    --muted: #5d5750;
+    --line: #e2dcd3;
+    --accent: #8f1d2c;
+    --accent-ink: #ffffff;
+    --gold: #a37b12;
+    --gold-soft: #f6ecd2;
+    --note: #eef3f8;
+    --note-line: #9db6cf;
+    --warn: #fbecec;
+    --warn-line: #d99a9a;
+    --code-bg: #211f1d;
+    --code-ink: #f1ece4;
+    --done: #2f7a46;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14120f;
+      --paper: #1d1a17;
+      --ink: #ece6dc;
+      --muted: #ada59a;
+      --line: #3a342d;
+      --accent: #d0546a;
+      --accent-ink: #17120f;
+      --gold: #e0b94a;
+      --gold-soft: #2c2616;
+      --note: #18222c;
+      --note-line: #3f5a74;
+      --warn: #2d1a1b;
+      --warn-line: #7a3d42;
+      --code-bg: #0d0c0b;
+      --code-ink: #f1ece4;
+      --done: #6cc28a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.6 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px 64px; }
+
+  header.hero {
+    background: linear-gradient(135deg, #5b0f19, #8f1d2c 55%, #6d4a0c);
+    color: #fff;
+    padding: 40px 20px 34px;
+  }
+  header.hero .wrap { padding-bottom: 0; }
+  .hero h1 { margin: 0 0 8px; font-size: 2rem; line-height: 1.2; letter-spacing: .2px; }
+  .hero p { margin: 6px 0; max-width: 640px; color: #f5e9e3; }
+  .hero .pill {
+    display: inline-block; margin-top: 14px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); font-weight: 600;
+  }
+
+  nav.route {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  nav.route ol {
+    list-style: none; margin: 0 auto; padding: 10px 20px; max-width: 860px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  nav.route a {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); font-size: .92rem;
+  }
+  nav.route a .n {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink); font-size: .8rem; font-weight: 700;
+  }
+  nav.route a.done .n { background: var(--done); }
+  nav.route a .opt { color: var(--muted); font-size: .8rem; }
+
+  section.card {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 24px; margin-top: 22px;
+  }
+  section.card > h2 {
+    margin: 0 0 4px; font-size: 1.35rem; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 1rem; flex: none;
+  }
+  .tag {
+    font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px;
+    padding: 3px 9px; border-radius: 999px; background: var(--gold-soft); color: var(--gold);
+  }
+  .lead { color: var(--muted); margin: 2px 0 14px; }
+  h3 { font-size: 1.08rem; margin: 22px 0 8px; }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 10px 0 0; }
+  ol.steps > li {
+    counter-increment: s; position: relative; padding: 2px 0 14px 44px;
+  }
+  ol.steps > li::before {
+    content: counter(s); position: absolute; left: 0; top: 0;
+    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--gold-soft); color: var(--gold); font-weight: 800;
+  }
+  ol.steps > li ol, ol.steps > li ul { margin: 6px 0 0; padding-left: 20px; }
+
+  .need { display: grid; gap: 10px; margin-top: 8px; }
+  label.check {
+    display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  }
+  label.check input { margin-top: 5px; width: 18px; height: 18px; accent-color: var(--done); flex: none; }
+  label.check .what { font-weight: 700; }
+  label.check .why { color: var(--muted); font-size: .94rem; }
+  label.check.opt .what::after {
+    content: "optional"; margin-left: 8px; font-size: .7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .5px; color: var(--gold); background: var(--gold-soft); padding: 2px 7px; border-radius: 999px;
+  }
+
+  .callout {
+    border-left: 4px solid var(--note-line); background: var(--note); border-radius: 8px;
+    padding: 12px 14px; margin: 14px 0;
+  }
+  .callout.warn { border-left-color: var(--warn-line); background: var(--warn); }
+  .callout.gold { border-left-color: var(--gold); background: var(--gold-soft); }
+  .callout strong:first-child { display: block; margin-bottom: 2px; }
+
+  .cmd {
+    position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+    padding: 14px 92px 14px 16px; margin: 10px 0; overflow-x: auto;
+    font: 14.5px/1.55 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre;
+  }
+  .cmd button {
+    position: absolute; top: 10px; right: 10px; font: 600 13px/1 -apple-system, "Segoe UI", sans-serif;
+    padding: 7px 12px; border-radius: 7px; border: 1px solid #5a534b; background: #2f2b27; color: #f1ece4; cursor: pointer;
+  }
+  .cmd button.ok { background: #245b37; border-color: #2f7a46; }
+  code { font: .92em Consolas, "Cascadia Mono", Menlo, monospace; background: var(--gold-soft); padding: 1px 5px; border-radius: 4px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; }
+  td code { white-space: nowrap; }
+
+  .dl { display: grid; gap: 12px; margin: 10px 0; }
+  .dl .item { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .dl .item h4 { margin: 0 0 4px; font-size: 1rem; }
+  .dl .item p { margin: 4px 0; color: var(--muted); font-size: .94rem; }
+  .kofi { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .kofi p { margin: 0; flex: 1 1 260px; }
+  .kofi a.cup {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px; text-decoration: none;
+    background: #29abe0; color: #fff; font-weight: 700; box-shadow: 0 2px 0 rgba(0,0,0,.15);
+  }
+  .kofi a.cup:hover { background: #1f97c8; }
+  .btn {
+    display: inline-block; margin-top: 6px; padding: 8px 14px; border-radius: 8px; text-decoration: none;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .92rem;
+  }
+
+  .stepdone {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 14px;
+    border: 1px dashed var(--line); border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--muted);
+  }
+  .stepdone input { width: 18px; height: 18px; accent-color: var(--done); }
+  section.card.complete { border-color: var(--done); }
+  section.card.complete > h2 .badge { background: var(--done); }
+
+  details { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  details summary { cursor: pointer; font-weight: 700; }
+  details p { margin: 8px 0 2px; }
+
+  footer { color: var(--muted); font-size: .9rem; margin-top: 28px; }
+  footer ul { padding-left: 18px; }
+
+  @media print {
+    nav.route, .cmd button, .stepdone { display: none; }
+    header.hero { background: none; color: #000; }
+    .hero p { color: #000; }
+    section.card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>The Legend of Dragoon on the AYN Thor</h1>
+    <p>Severed Chains is a fan-made rebuild of the game's engine that runs natively on Android. This version adds extras for
+      the Thor: a second-screen companion (map, party, battle info, collection, bestiary, skills), smoother motion
+      (battles at 60 fps, towns up to 120 fps) and optional HD art.</p>
+    <span class="pill">The game itself is not included: you need your own discs.</span>
+    <p style="margin-top:16px">Downloads are on the <a style="color:#fff" href="https://github.com/jadzfernandez-ops/Severed-Chains-Thor/releases/latest">release page</a>:
+      <b>SeveredChains-1.0.1.apk</b> (the app) and, only for the optional HD content, <b>SeveredChains-Thor-kit-1.0.1.zip</b>.</p>
+  </div>
+</header>
+
+<nav class="route" aria-label="Steps">
+  <ol>
+    <li><a href="#need" data-step="need"><span class="n">✓</span>What you need</a></li>
+    <li><a href="#install" data-step="install"><span class="n">1</span>Install the app</a></li>
+    <li><a href="#discs" data-step="discs"><span class="n">2</span>Add your discs</a></li>
+    <li><a href="#hd" data-step="hd"><span class="n">3</span>HD content <span class="opt">optional</span></a></li>
+    <li><a href="#play" data-step="play"><span class="n">4</span>Play</a></li>
+    <li><a href="#help" data-step="help"><span class="n">?</span>Help</a></li>
+  </ol>
+</nav>
+
+<main class="wrap">
+
+  <section class="card" id="need">
+    <h2><span class="badge">✓</span>What you need</h2>
+    <p class="lead">Tick these off as you get them. Your ticks are remembered by this browser.</p>
+    <div class="need">
+      <label class="check"><input type="checkbox" data-key="need-thor">
+        <span><span class="what">An AYN Thor</span><br><span class="why">Android 13, as it comes.</span></span></label>
+      <label class="check"><input type="checkbox" data-key="need-discs">
+        <span><span class="what">Your own Legend of Dragoon discs (USA), all four</span><br>
+        <span class="why">Each as one raw <code>.bin</code> image, made from discs you own. <code>.cue</code>, <code>.chd</code>,
+          <code>.zip</code> and <code>.7z</code> don't work; an <code>.iso</code> only if it's a full raw copy.</span></span></label>
+      <label class="check"><input type="checkbox" data-key="need-space">
+        <span><span class="what">Free space on the Thor</span><br>
+        <span class="why">About 4 GB for the game. With all HD content about 7 GB more, plus 6.5 GB free while it's being
+          copied (each package is copied in whole, then unpacked).</span></span></label>
+      <label class="check opt"><input type="checkbox" data-key="need-python">
+        <span><span class="what">For the HD content: a Windows PC with Python</span><br>
+        <span class="why"><a href="https://www.python.org/downloads/">Python 3.10 or newer</a>. While installing, tick
+          “Add python.exe to PATH”.</span></span></label>
+      <label class="check opt"><input type="checkbox" data-key="need-adb">
+        <span><span class="what">For the HD content: Android platform-tools (adb)</span><br>
+        <span class="why"><a href="https://developer.android.com/tools/releases/platform-tools">Download</a>, unzip it
+          somewhere, and add that folder to your PATH (or run the copy step from inside it).</span></span></label>
+    </div>
+  </section>
+
+  <section class="card" id="install">
+    <h2><span class="badge">1</span>Install the app</h2>
+    <p class="lead">The app is <code>SeveredChains-1.0.1.apk</code> on the <a href="https://github.com/jadzfernandez-ops/Severed-Chains-Thor/releases/latest">release page</a>.</p>
+    <ol class="steps">
+      <li>On the Thor, open the release page in the browser and download <code>SeveredChains-1.0.1.apk</code>.
+        Or download it on a PC and copy it to the Thor with a USB cable (for example into <b>Download</b>).</li>
+      <li>Open the file on the Thor and install it. If Android asks, allow your browser or file manager to
+        install apps.</li>
+      <li>Optional, if you already have adb set up, you can install it from the PC instead:
+        <div class="cmd"><button type="button">Copy</button>adb install SeveredChains-1.0.1.apk</div></li>
+    </ol>
+    <div class="callout warn"><strong>Never uninstall the app</strong>Uninstalling deletes your saves. Updates simply
+      install over the old version.</div>
+    <label class="stepdone"><input type="checkbox" data-key="done-install" data-section="install"> Done with this step</label>
+  </section>
+
+  <section class="card" id="discs">
+    <h2><span class="badge">2</span>Add your discs</h2>
+    <ol class="steps">
+      <li>Copy your four <code>.bin</code> files into the Thor's <b>Download</b> folder with USB file transfer.
+        <div class="callout"><strong>Use USB file transfer, not <code>adb push</code></strong>Files pushed with adb
+          don't show up in Android's file picker.</div></li>
+      <li>Start <b>Severed Chains</b>. On a fresh install it opens the disc screen. Tap <b>Add discs</b> and pick the four
+        files.</li>
+      <li>The app copies and unpacks them. The first start takes a few minutes; later starts are quick.</li>
+      <li>To come back to this screen later, long-press the app icon and choose <b>Discs &amp; saves</b>. That screen also
+        has <b>Back up saves</b> and <b>Restore saves</b>.</li>
+    </ol>
+    <div class="callout gold"><strong>That's all you need to play</strong>The rest of this guide is optional HD
+      content.</div>
+    <label class="stepdone"><input type="checkbox" data-key="done-discs" data-section="discs"> Done with this step</label>
+  </section>
+
+  <section class="card" id="hd">
+    <h2><span class="badge">3</span>Optional HD content <span class="tag">optional</span></h2>
+    <p class="lead">Repainted backgrounds and townspeople, reflective water, a detailed world-map sea, HD menus and portraits,
+      and HD party models. Take any part you like: whatever is missing just shows the original art.</p>
+
+    <h3>3.1 Download it yourself</h3>
+    <p>Put everything into one folder, for example <code>C:\LoD-downloads</code>.</p>
+    <div class="dl">
+      <div class="item">
+        <h4>Repainted backgrounds, title screen and townspeople: Limitless Dragoon, 7.4 GB</h4>
+        <p>All four files from the release page:<br>
+          <code>Limitless-Dragoon-2K-1-Characters-and-shared.zip</code>, <code>…-2K-2-Disc-1.zip</code>,
+          <code>…-2K-3-Discs-2-4-part-1.zip</code>, <code>…-2K-4-Discs-2-4-part-2.zip</code></p>
+        <a class="btn" href="https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-2.0">Open release-2.0</a>
+      </div>
+      <div class="item">
+        <h4>HD party models: LOD HD Player, 0.8 GB</h4>
+        <p><code>LOD-HD-Player-v0.1.6-beta-win64.zip</code>. It has to be exactly <b>v0.1.6</b>, the version the app is
+          built for, not the newest one.</p>
+        <a class="btn" href="https://github.com/daemon2007/LOD-HD-Player/releases/tag/v0.1.6-beta">Open v0.1.6-beta</a>
+      </div>
+    </div>
+    <div class="callout"><strong>Nothing else to download</strong>The water, the world-map sea and the HD menus need three
+      small mod files; the script in the next step fetches and checks them itself.</div>
+
+    <h3>3.2 Build the HD packages on the PC</h3>
+    <ol class="steps">
+      <li>Download <code>SeveredChains-Thor-kit-1.0.1.zip</code> from the release page and unzip it.</li>
+      <li>Open a command prompt in the unzipped folder. In Explorer: open the folder, click the address bar, type
+        <code>cmd</code> and press Enter.</li>
+      <li>Install the one Python add-on the script needs:
+        <div class="cmd"><button type="button">Copy</button>python -m pip install pillow</div></li>
+      <li>Build the packages (change the two folders if yours are elsewhere):
+        <div class="cmd"><button type="button">Copy</button>python tools\make_hd_content.py "C:\LoD-downloads" "C:\LoD-hd"</div>
+        It checks every download against its known checksum and reads the zips without unpacking them. It takes a few
+        minutes and writes:
+        <ul>
+          <li><code>dragoon4k.tar</code>: repainted scenery, townspeople, water, world-map sea and HD menus;</li>
+          <li><code>hd-characters.tar</code>: the HD party models.</li>
+        </ul></li>
+    </ol>
+
+    <h3>3.3 Copy it to the Thor</h3>
+    <ol class="steps">
+      <li>On the Thor, turn on USB debugging:
+        <ol>
+          <li>Settings → About → tap <b>Build number</b> seven times.</li>
+          <li>Settings → System → Developer options → turn on <b>USB debugging</b>.</li>
+        </ol></li>
+      <li>Start Severed Chains once (so it creates its folder), then close it completely.</li>
+      <li>Connect the Thor to the PC. When the Thor asks whether to allow USB debugging, allow it.</li>
+      <li>In the command prompt from step 3.2, run:
+        <div class="cmd"><button type="button">Copy</button>tools\push_to_thor.cmd "C:\LoD-hd"</div>
+        It copies each package to the Thor and unpacks it into the app's folder.</li>
+      <li>Start the game. You can delete <code>C:\LoD-hd</code> afterwards.</li>
+    </ol>
+    <label class="stepdone"><input type="checkbox" data-key="done-hd" data-section="hd"> Done with this step</label>
+  </section>
+
+  <section class="card" id="play">
+    <h2><span class="badge">4</span>In the game</h2>
+    <h3>Options → Graphics</h3>
+    <table>
+      <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Battle Frame Rate, Field Frame Rate</td><td>Smoother motion. Game speed and Addition timing stay the same.</td></tr>
+        <tr><td>HD Scenery</td><td>Repainted backgrounds.</td></tr>
+        <tr><td>HD Townspeople</td><td>Repainted people in towns.</td></tr>
+        <tr><td>HD Reflective Water, HD World Map Water</td><td>Animated water.</td></tr>
+        <tr><td>HD Menus</td><td>Redrawn menus and lettering (applies at the next start).</td></tr>
+        <tr><td>HD Portraits</td><td>HD faces in the menus, on save cards, on the results screen and on the lower screen.</td></tr>
+        <tr><td>HD Characters</td><td>HD party models.</td></tr>
+        <tr><td>Scene Look, Anti-Aliasing, Battery Saver</td><td>Picture look and battery use.</td></tr>
+      </tbody>
+    </table>
+    <h3>Lower screen</h3>
+    <ul>
+      <li>Tabs: <b>Auto</b>, <b>Map</b>, <b>Party</b>, <b>Collection</b>, <b>Bestiary</b>, <b>Skills</b>.</li>
+      <li>A <b>Turbo</b> button for x3 speed.</li>
+      <li>The field menu moves to the lower screen while it's open.</li>
+    </ul>
+    <label class="stepdone"><input type="checkbox" data-key="done-play" data-section="play"> Playing!</label>
+  </section>
+
+  <section class="card" id="help">
+    <h2><span class="badge">?</span>If something goes wrong</h2>
+    <details><summary>My disc files don't show up when I tap Add discs</summary>
+      <p>Copy them again with USB file transfer (not <code>adb push</code>), into the <b>Download</b> folder. Check that you
+        have one <code>.bin</code> per disc and that they aren't zipped.</p></details>
+    <details><summary>“python” is not recognized</summary>
+      <p>Install Python from python.org and tick “Add python.exe to PATH” in the installer, then open a new command
+        prompt.</p></details>
+    <details><summary>“adb” is not recognized</summary>
+      <p>Unzip Android platform-tools and either add that folder to your PATH, or copy this kit's <code>tools</code>
+        folder next to <code>adb.exe</code> and run the command from there.</p></details>
+    <details><summary>The copy script says “No device”</summary>
+      <p>Turn on USB debugging (step 3.3), reconnect the cable, and allow the PC on the Thor's screen. A charge-only cable
+        won't work.</p></details>
+    <details><summary>The copy script says “Close Severed Chains on the Thor first”</summary>
+      <p>Close the game completely: open the recent-apps view and swipe it away, then run the script again.</p></details>
+    <details><summary>The script says a checksum does not match</summary>
+      <p>That file is incomplete or a different version. Download it again from the link in step 3.1 (for the HD Player,
+        exactly v0.1.6).</p></details>
+    <details><summary>Not enough space on the Thor</summary>
+      <p>Skip the parts you don't need: without <code>LOD-HD-Player…zip</code> no <code>hd-characters.tar</code> is made,
+        and the game keeps the original party models.</p></details>
+  </section>
+
+  <section class="card" id="rules">
+    <h2><span class="badge">!</span>Please keep in mind</h2>
+    <ul>
+      <li><b>Don't pass on your disc images or the HD downloads.</b> Everyone uses their own copy and downloads the HD files
+        themselves.</li>
+      <li><b>License:</b> Severed Chains and the Limitless Dragoon parts are AGPL-3.0. The complete source of this app is
+        <a href="https://github.com/jadzfernandez-ops/Severed-Chains-Thor">this repository</a> (each release also has it as
+        Source code downloads). If you pass the app on, pass the source on with it.</li>
+      <li>This is a private fan project. It's not connected to Sony Interactive Entertainment or the authors of the projects
+        it builds on, and it comes without warranty.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="support">
+    <h2><span class="badge">♥</span>Support</h2>
+    <div class="kofi">
+      <p>If you enjoy this port on your Thor, you can buy me a coffee on Ko-fi.</p>
+      <a class="cup" href="https://ko-fi.com/jadsonfernandez">☕ Support me on Ko-fi</a>
+    </div>
+  </section>
+
+  <footer>
+    <b>Credits</b>
+    <ul>
+      <li><b>Severed Chains</b>: Legend of Dragoon Modding community.</li>
+      <li><b>Limitless Dragoon</b>: qmqz (repainted art, water, world-map sea, HD menus, frame smoothing).</li>
+      <li><b>LOD HD Player</b>: daemon2007 (HD party models).</li>
+      <li><b>Android port with Thor extras</b>: <a href="https://github.com/jadzfernandez-ops/Severed-Chains-Thor">jadzfernandez-ops</a>.</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+  // Copy buttons (with a fallback for pages opened from a file)
+  document.querySelectorAll('.cmd button').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var text = button.parentElement.textContent.replace(button.textContent, '').trim();
+      var done = function () {
+        button.textContent = 'Copied';
+        button.classList.add('ok');
+        setTimeout(function () { button.textContent = 'Copy'; button.classList.remove('ok'); }, 1600);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+      } else {
+        fallback(text);
+        done();
+      }
+    });
+  });
+  function fallback(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (e) { }
+    document.body.removeChild(area);
+  }
+
+  // Ticks are remembered in this browser
+  var store = {
+    get: function (k) { try { return localStorage.getItem('sc-guide-' + k) === '1'; } catch (e) { return false; } },
+    set: function (k, v) { try { localStorage.setItem('sc-guide-' + k, v ? '1' : '0'); } catch (e) { } }
+  };
+  function mark(section, on) {
+    var card = document.getElementById(section);
+    if (card) card.classList.toggle('complete', on);
+    var link = document.querySelector('nav.route a[data-step="' + section + '"]');
+    if (link) link.classList.toggle('done', on);
+  }
+  document.querySelectorAll('input[type=checkbox][data-key]').forEach(function (box) {
+    box.checked = store.get(box.dataset.key);
+    if (box.dataset.section) mark(box.dataset.section, box.checked);
+    box.addEventListener('change', function () {
+      store.set(box.dataset.key, box.checked);
+      if (box.dataset.section) mark(box.dataset.section, box.checked);
+    });
+  });
+</script>
+</body>
+</html>
