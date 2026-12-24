@@ -56,7 +56,7 @@ public abstract class Obj {
         if(shouldLog) {
           LOGGER.warn("Leaked: %s", obj.name);
 
-          if(!Version.isRelease()) {
+          if(!Version.isRelease() && legend.core.GameEngine.PLATFORM.showsLeakNotices()) {
             GameOverlay.addNotification(5, new RawText("Leaked obj: " + obj.name));
           }
         }

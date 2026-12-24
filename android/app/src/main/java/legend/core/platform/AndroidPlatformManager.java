@@ -150,6 +150,10 @@ public final class AndroidPlatformManager extends PlatformManager {
     @Override
     public void bootHdScenery() { legend.severedchains.android.HdScenery.boot(); }
 
+    /** Leak notices stay in the log (debug.log); on the Thor they covered the top of the screen at every scene change */
+    @Override
+    public boolean showsLeakNotices() { return false; }
+
     @Override
     public void antiAliasingChanged() {
         // The render buffers are made again on the next frame, with the new sample count

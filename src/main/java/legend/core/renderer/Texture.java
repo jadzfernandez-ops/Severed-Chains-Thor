@@ -164,7 +164,7 @@ public abstract class Texture {
         if(shouldLog) {
           LOGGER.warn("Leaked: %s", tex.name);
 
-          if(!Version.isRelease()) {
+          if(!Version.isRelease() && legend.core.GameEngine.PLATFORM.showsLeakNotices()) {
             GameOverlay.addNotification(5, new RawText("Leaked texture: " + tex.name));
           }
         }
