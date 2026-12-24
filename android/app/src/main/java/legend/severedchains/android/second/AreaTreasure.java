@@ -120,6 +120,9 @@ final class AreaTreasure {
 
     private static int foundStardust(final Area area) {
         int found = 0;
+        if(gameState_800babc8 == null || gameState_800babc8.scriptFlags2_bc == null) {
+            return 0; // no save loaded yet (title screen)
+        }
         for(final int flag : area.stardustFlags) {
             if(gameState_800babc8.scriptFlags2_bc.get(flag)) {
                 found++;
