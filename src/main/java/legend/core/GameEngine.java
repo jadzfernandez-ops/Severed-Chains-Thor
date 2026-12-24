@@ -390,7 +390,11 @@ public final class GameEngine {
     legend.game.submap.urobolus.UrobolusFieldMod::new
   );
 
+  /** The event manager holds listeners weakly: the HD character mods must be kept here or a garbage collection silently drops them */
+  private static final List<Object> HD_CHARACTER_MOD_INSTANCES = new java.util.ArrayList<>();
+
   private static void bootHdCharacters() {
+    HD_CHARACTER_MOD_INSTANCES.clear();
     final Path pack = GamePaths.root().resolve("hd-characters");
     final boolean wanted = !Boolean.FALSE.equals(CONFIG.getConfig(CoreMod.HD_CHARACTERS_CONFIG.get())) && java.nio.file.Files.isRegularFile(pack.resolve("catalog.json"));
 
@@ -412,7 +416,7 @@ public final class GameEngine {
 
     for(final java.util.function.Supplier<Object> mod : HD_CHARACTER_MODS) {
       try {
-        mod.get();
+        HD_CHARACTER_MOD_INSTANCES.add(mod.get());
       } catch(final RuntimeException | LinkageError e) {
         LOGGER.error("HD characters: a model mod failed to start", e);
       }

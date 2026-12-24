@@ -29,6 +29,8 @@ public final class HdScenery {
         seraphim.later.LaterScenery::new
     );
 
+    /** The event manager holds listeners weakly: the readers must be kept here or a garbage collection silently drops them */
+    private static final java.util.List<Object> LIVE = new java.util.ArrayList<>();
     private static boolean hdMenusStarted;
     private static Object hdMenus;
 
@@ -44,6 +46,10 @@ public final class HdScenery {
 
     /** Called on every mod boot (the event listeners are cleared each time) */
     public static void boot() {
+        LIVE.clear();
+        if(hdMenus != null) {
+            LIVE.add(hdMenus);
+        }
         if(!Files.isDirectory(seraphim.pixel.Art.ROOT)) {
             Log.i(TAG, "No repainted scenery (" + seraphim.pixel.Art.ROOT + " missing)");
             return;
@@ -53,7 +59,7 @@ public final class HdScenery {
         int started = 0;
         for(final Supplier<Object> reader : READERS) {
             try {
-                reader.get();
+                LIVE.add(reader.get());
                 started++;
             } catch(final RuntimeException | LinkageError e) {
                 Log.w(TAG, "A scenery reader failed to start", e);
@@ -64,7 +70,7 @@ public final class HdScenery {
         // Reflective town water and smoother overlay water (Limitless Dragoon's WaterFX, data from its jar)
         if(seraphim.water.WaterFX.available()) {
             try {
-                new seraphim.water.WaterFX();
+                LIVE.add(new seraphim.water.WaterFX());
                 Log.i(TAG, "HD water on");
             } catch(final RuntimeException | LinkageError e) {
                 Log.w(TAG, "HD water failed to start", e);
@@ -79,6 +85,7 @@ public final class HdScenery {
             hdMenusStarted = true;
             try {
                 hdMenus = new seraphim.hdmenus.HDMenus();
+                LIVE.add(hdMenus);
                 Log.i(TAG, "HD menus on");
             } catch(final RuntimeException | LinkageError e) {
                 Log.w(TAG, "HD menus failed to start", e);
@@ -90,7 +97,7 @@ public final class HdScenery {
         // World-map sea, clouds, snow and smoke (Limitless Dragoon's WorldFX, data from its jar)
         if(seraphim.world.WorldFX.available()) {
             try {
-                new seraphim.world.WorldFX();
+                LIVE.add(new seraphim.world.WorldFX());
                 Log.i(TAG, "HD world map water on");
             } catch(final RuntimeException | LinkageError e) {
                 Log.w(TAG, "HD world map water failed to start", e);
