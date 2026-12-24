@@ -86,6 +86,8 @@ public final class HdBattleMod {
     long savedVisibility;
     long enemyBodyDraws, enemyPropDraws;
     boolean replacing, propVisible, checked, valid;
+    /** Android diagnostics: whether the HD model was used last frame */
+    boolean wasReplacing;
 
     Entry(final BattleEntity27c owner, final HdBattleBody body, final int charId, final String label) {
       this.owner = owner;
@@ -332,6 +334,17 @@ public final class HdBattleMod {
         entry.replacing = entry.valid && state != null && state.innerStruct_00 == entry.owner && !state.hasAnyFlag(unavailable)
           && !dragoon && ((model.partInvisible_f4 & ~propBits) == 0
             || entry.body instanceof UrobolusBattleHdModel uro && uro.supportsCove(model.partInvisible_f4));
+        // Android diagnostics: say once each time a character goes back to its native model, and why
+        if(entry.charId >= 0 && entry.valid && entry.wasReplacing && !entry.replacing) {
+          LOGGER.info("Battle HD: character {} back to the native model (state {}, sub-part {}, hide {}, flag1 {}, dragoon {}, hidden parts {})",
+            entry.charId, state == null ? "none" : state.innerStruct_00 == entry.owner ? "own" : "other",
+            state != null && state.hasAnyFlag(FLAG_MONSTER_SUB_PART), state != null && state.hasAnyFlag(FLAG_HIDE),
+            state != null && state.hasAnyFlag(FLAG_1), dragoon, Long.toHexString(model.partInvisible_f4 & ~propBits));
+        }
+        if(entry.charId >= 0 && entry.valid && !entry.wasReplacing && entry.replacing) {
+          LOGGER.info("Battle HD: character {} uses the HD model", entry.charId);
+        }
+        entry.wasReplacing = entry.replacing;
         if(entry.charId >= 0 && entry.valid && !entry.replacing) {
           NATIVE_FALLBACK[entry.charId]++;
           FALLBACK_PART_BITS[entry.charId] |= model.partInvisible_f4 & ~propBits;
