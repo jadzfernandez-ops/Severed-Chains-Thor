@@ -143,6 +143,10 @@ public class CoreMod {
   public static final RegistryDelegate<BoolConfigEntry> HD_TOWN_WATER_CONFIG = CONFIG_REGISTRAR.register("hd_town_water", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS));
   /** Limitless Dragoon's world-map sea (Android: its WorldFX jar in Dragoon4K/mods) */
   public static final RegistryDelegate<BoolConfigEntry> HD_WORLD_WATER_CONFIG = CONFIG_REGISTRAR.register("hd_world_map_water", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS));
+  /** Limitless Dragoon's HD menus (Android: its HDMenus jar in Dragoon4K/mods); applies at the next start */
+  public static final RegistryDelegate<BoolConfigEntry> HD_MENUS_CONFIG = CONFIG_REGISTRAR.register("hd_menus", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS));
+  /** HD character portraits on save cards (part of the HD menus) */
+  public static final RegistryDelegate<BoolConfigEntry> HD_PORTRAITS_CONFIG = CONFIG_REGISTRAR.register("hd_portraits", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS));
   public static final RegistryDelegate<FieldFrameRateConfigEntry> FIELD_FRAME_RATE_CONFIG = CONFIG_REGISTRAR.register("field_frame_rate", FieldFrameRateConfigEntry::new);
   public static final RegistryDelegate<SecondScreenConfig> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", SecondScreenConfig::new);
   public static final RegistryDelegate<MapMarkersConfig> MAP_MARKERS_CONFIG = CONFIG_REGISTRAR.register("map_markers", MapMarkersConfig::new);

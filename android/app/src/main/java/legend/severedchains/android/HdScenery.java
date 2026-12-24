@@ -29,7 +29,18 @@ public final class HdScenery {
         seraphim.later.LaterScenery::new
     );
 
+    private static boolean hdMenusStarted;
+    private static Object hdMenus;
+
     private HdScenery() { }
+
+    private static boolean hdMenusWanted() {
+        try {
+            return !Boolean.FALSE.equals(legend.core.GameEngine.CONFIG.getConfig(legend.game.modding.coremod.CoreMod.HD_MENUS_CONFIG.get()));
+        } catch(final RuntimeException e) {
+            return true;
+        }
+    }
 
     /** Called on every mod boot (the event listeners are cleared each time) */
     public static void boot() {
@@ -60,6 +71,20 @@ public final class HdScenery {
             }
         } else {
             Log.i(TAG, "No HD water (" + seraphim.water.WaterFX.jar() + " missing)");
+        }
+
+        // Menus: parchment, frames, item icons, portraits and lettering (Limitless Dragoon's HDMenus, data from its jar).
+        // Started once: it replaces the default font and menu sprites for the whole run.
+        if(!hdMenusStarted && seraphim.hdmenus.HDMenus.available() && hdMenusWanted()) {
+            hdMenusStarted = true;
+            try {
+                hdMenus = new seraphim.hdmenus.HDMenus();
+                Log.i(TAG, "HD menus on");
+            } catch(final RuntimeException | LinkageError e) {
+                Log.w(TAG, "HD menus failed to start", e);
+            }
+        } else if(hdMenus != null) {
+            legend.core.GameEngine.EVENTS.register(hdMenus); // listeners are cleared on every mod boot
         }
 
         // World-map sea, clouds, snow and smoke (Limitless Dragoon's WorldFX, data from its jar)
